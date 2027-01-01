@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { addDays, studyDate } from "@/lib/srs";
 
 const MENU = [
   { href: "/", label: "홈으로" },
@@ -9,6 +10,13 @@ const MENU = [
   { href: "/stats", label: "통계" },
   { href: "/settings", label: "설정" },
 ];
+
+/** '2027-01-03' → 「1/3」. 올해가 아니면 연도까지 적는다. */
+export function shortDay(ymd: string, today: string = studyDate()): string {
+  const [y, m, d] = ymd.split("-");
+  const short = `${Number(m)}/${Number(d)}`;
+  return y === today.slice(0, 4) ? short : `${y}/${short}`;
+}
 
 /** 상태를 알리는 작은 알약. 강조색은 테두리에만 쓴다. */
 export function Badge({ tone, children }: { tone?: "red" | "gold"; children: ReactNode }) {
@@ -35,6 +43,57 @@ export function Chip({
 /** 단축키 안내. 마우스가 있는 기기에서만 보인다(app/globals.css 의 .key). */
 export function Key({ children }: { children: ReactNode }) {
   return <span className="key">{children}</span>;
+}
+
+/** 이름이 붙은 입력칸. 길어질 수 있는 안내는 label 밖에 두고 aria-describedby 로 잇는다 — 안에 두면 칸의 이름이 된다. */
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex flex-col gap-2">
+      <span>
+        {label}
+        {hint && <span className="note"> {hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+/** 학습일 고르기: 날짜 칸과 「오늘」 「어제」. */
+export function DayPicker({
+  value,
+  today,
+  onChange,
+}: {
+  value: string;
+  today: string;
+  onChange: (day: string) => void;
+}) {
+  const yesterday = addDays(today, -1);
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        type="date"
+        value={value}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+        aria-label="학습일"
+        className="input h-11 flex-1 px-4 text-[16px]"
+      />
+      <Chip on={value === today} onClick={() => onChange(today)}>
+        오늘
+      </Chip>
+      <Chip on={value === yesterday} onClick={() => onChange(yesterday)}>
+        어제
+      </Chip>
+    </div>
+  );
 }
 
 /** 단어 한 줄: 표기 · 읽기 · 뜻. 가나뿐인 단어는 같은 글자를 두 번 쓰지 않는다. */

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { Plate } from "../ui";
 import { COOKIE_NAME, SESSION_DAYS, checkPassword, createToken } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -28,29 +29,36 @@ export default async function LoginPage({
   const failed = (await searchParams).e === "1";
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6">
-      <h1 className="text-2xl font-bold tracking-tight">N2 단어</h1>
-      <p className="mt-2 text-sm text-muted">기기당 한 번만 입력하면 됩니다.</p>
+    <Plate>
+      <h1 className="display rise rise-lead">
+        N2
+        <br />
+        단어
+      </h1>
+      <p className="rise rise-2 mt-5 mb-8 font-normal">기기당 한 번만 입력하면 됩니다.</p>
 
-      <form action={login} className="mt-8 flex flex-col gap-3">
-        <input
-          type="password"
-          name="password"
-          autoFocus
-          autoComplete="current-password"
-          placeholder="비밀번호"
-          className="rounded-lg border border-border bg-surface px-4 py-3 text-base outline-none focus:border-accent"
-        />
-        <button
-          type="submit"
-          className="rounded-lg bg-accent px-4 py-3 text-base font-semibold text-accent-fg"
-        >
+      <form action={login}>
+        <label className="flex flex-col gap-2">
+          비밀번호
+          <input
+            type="password"
+            name="password"
+            autoFocus
+            autoComplete="current-password"
+            aria-invalid={failed || undefined}
+            aria-describedby={failed ? "login-error" : undefined}
+            className={`input h-16 ${failed ? "line-red" : ""}`}
+          />
+        </label>
+        {failed && (
+          <p id="login-error" role="alert" className="appear mt-2 text-red-ink">
+            비밀번호가 맞지 않습니다.
+          </p>
+        )}
+        <button type="submit" className="pill pill-lg mt-3 w-full">
           들어가기
         </button>
-        {failed && (
-          <p className="text-sm text-danger">비밀번호가 맞지 않습니다.</p>
-        )}
       </form>
-    </main>
+    </Plate>
   );
 }

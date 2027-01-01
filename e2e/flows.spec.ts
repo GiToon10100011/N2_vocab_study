@@ -191,8 +191,9 @@ test.describe("단어 목록", () => {
     await seed([{ surface: "協力", reading: "きょうりょく", meaning: "협력" }], TODAY);
   });
 
-  test("모달로 수정하고 행에서 삭제한다", async ({ page }) => {
+  test("줄을 누르면 수정 창이 열리고, 삭제는 그 창에만 있다", async ({ page }) => {
     await page.goto("/words");
+    await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(0);
     await page.getByRole("button", { name: "協力" }).click();
 
     await expect(page.getByRole("heading", { name: "단어 수정" })).toBeVisible();
@@ -203,9 +204,33 @@ test.describe("단어 목록", () => {
     await expect(page.getByRole("heading", { name: "단어 수정" })).toBeHidden();
     await expect(page.getByText("협력·협조")).toBeVisible();
 
+    await page.getByRole("button", { name: "協力" }).click();
     page.once("dialog", (d) => d.accept());
-    await page.getByRole("button", { name: "삭제" }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
     await expect(page.getByText("협력·협조")).toBeHidden();
+  });
+
+  test("거르기는 다시 누르면 풀리고, 「전체」는 모두 푼다", async ({ page }) => {
+    await page.goto("/words");
+    const chip = (name: string) => page.getByRole("button", { name, exact: true });
+    await expect(chip("전체")).toHaveAttribute("aria-pressed", "true");
+
+    await chip("신규").click();
+    await expect(chip("신규")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip("전체")).toHaveAttribute("aria-pressed", "false");
+    await chip("신규").click();
+    await expect(chip("신규")).toHaveAttribute("aria-pressed", "false");
+    await expect(chip("전체")).toHaveAttribute("aria-pressed", "true");
+
+    await chip("오답노트").click();
+    await chip("신규").click();
+    await page.getByLabel("학습일로 거르기").selectOption(TODAY);
+    await expect(page.getByText("해당하는 단어가 없습니다.")).toBeVisible(); // 틀린 적 없는 단어다
+    await chip("전체").click();
+    await expect(chip("오답노트")).toHaveAttribute("aria-pressed", "false");
+    await expect(chip("신규")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByLabel("학습일로 거르기")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "協力" })).toBeVisible();
   });
 
   test("더한 뜻은 목록에 안 보이고 수정 창에서만 보인다 — 뜻만 고치면 그대로이고, 비우면 지워진다", async ({ page }) => {

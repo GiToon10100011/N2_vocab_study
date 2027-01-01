@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PasteForm } from "./PasteForm";
 import { WordEditDialog } from "../WordEditDialog";
-import { deleteWordAction } from "@/lib/actions/words";
+import { Badge, Chip, DayPicker, Field, Key, Shell, shortDay } from "../ui";
 import { addWordAction, lookupSurfaceAction } from "@/lib/actions/words";
 import {
   hasNonKana,
@@ -14,7 +13,7 @@ import {
   readingFromRomaji,
   toKatakanaReading,
 } from "@/lib/kana";
-import { addDays, diffDays, stageLabel } from "@/lib/srs";
+import { diffDays, stageLabel } from "@/lib/srs";
 import type { StudyDayGroup, Word } from "@/lib/types";
 
 type Field = "surface" | "reading" | "meaning";
@@ -23,6 +22,8 @@ interface Entry {
   word: Word;
   /** 이미 있던 단어라 뜻만 갱신된 경우 */
   merged: boolean;
+  /** 이 화면에서 방금 저장한 줄. 처음부터 있던 줄과 달리 스며들며 나타난다. */
+  fresh?: boolean;
 }
 
 /** 선택한 날짜가 몇 일차 / 몇 주차인지, 그 날에 몇 개가 들어있는지. */
@@ -134,7 +135,7 @@ export function AddForm({
         studyDay,
       });
       if (res.ok) {
-        const entry = { word: res.word, merged: res.merged };
+        const entry = { word: res.word, merged: res.merged, fresh: true };
         setRecent((r) => [entry, ...r.filter((e) => e.word.id !== res.word.id)].slice(0, 30));
         if (!res.merged) {
           const d = res.word.study_day;
@@ -189,269 +190,232 @@ export function AddForm({
   const dayInfo = describeDay(days, studyDay);
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-8">
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold">단어 추가</h1>
-        <nav className="flex gap-4 text-sm text-muted">
-          <Link href="/words" className="underline underline-offset-4">
-            단어 목록
-          </Link>
-          <Link href="/" className="underline underline-offset-4">
-            홈으로
-          </Link>
-        </nav>
-      </header>
+    <Shell
+      title="단어 추가"
+      current="/add"
+      links={[
+        { href: "/words", label: "단어 목록" },
+        { href: "/", label: "홈으로" },
+      ]}
+    >
+      <div className="px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pc:max-w-[640px] pc:px-0">
+        <section className="rule flex flex-col gap-3.5 pt-4 pb-5 pc:pt-0">
+          <DayPicker value={studyDay} today={today} onChange={setStudyDay} />
+          <p className="note tabular-nums">
+            <b className="font-extrabold">{dayInfo.dayIndex}일차</b>, {dayInfo.weekIndex}주차, 이 날 {dayInfo.total}개
+          </p>
+          <div className="flex gap-2">
+            <Chip on={tab === "one"} onClick={() => setTab("one")}>
+              한 개씩
+            </Chip>
+            <Chip on={tab === "paste"} onClick={() => setTab("paste")}>
+              여러 개 붙여넣기
+            </Chip>
+          </div>
+        </section>
 
-      <section className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface px-4 py-3">
-        <span className="text-sm text-muted">학습일</span>
-        <input
-          type="date"
-          value={studyDay}
-          onChange={(e) => e.target.value && setStudyDay(e.target.value)}
-          aria-label="학습일"
-          className="rounded-md border border-border bg-bg px-2 py-1 text-sm"
-        />
-        <button
-          onClick={() => setStudyDay(today)}
-          className={`rounded-md px-2 py-1 text-xs ${
-            studyDay === today ? "bg-accent text-accent-fg" : "border border-border"
-          }`}
-        >
-          오늘
-        </button>
-        <button
-          onClick={() => setStudyDay(addDays(today, -1))}
-          className={`rounded-md px-2 py-1 text-xs ${
-            studyDay === addDays(today, -1) ? "bg-accent text-accent-fg" : "border border-border"
-          }`}
-        >
-          어제
-        </button>
-        <span className="ml-auto text-sm tabular-nums">
-          <b>{dayInfo.dayIndex}일차</b>
-          <span className="text-muted">
-            {" · "}
-            {dayInfo.weekIndex}주차 · 이 날 {dayInfo.total}개
-          </span>
-        </span>
-      </section>
-
-      <div className="mt-4 flex gap-1.5">
-        {(
-          [
-            ["one", "한 개씩"],
-            ["paste", "여러 개 붙여넣기"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`rounded-full px-4 py-1.5 text-sm ${
-              tab === key ? "bg-fg text-bg" : "border border-border text-muted"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "paste" ? (
-        <PasteForm
-          studyDay={studyDay}
-          onDone={(n) => {
-            setDays((prev) =>
-              prev.some((g) => g.study_day === studyDay)
-                ? prev.map((g) =>
-                    g.study_day === studyDay ? { ...g, total: g.total + n } : g,
-                  )
-                : [
-                    ...prev,
-                    {
-                      study_day: studyDay,
-                      dayIndex: 0,
-                      weekIndex: 0,
-                      total: n,
-                      dueToday: 0,
-                      newCount: n,
-                    },
-                  ].sort((a, b) => a.study_day.localeCompare(b.study_day)),
-            );
-          }}
-        />
-      ) : (
-      <div className="mt-4 flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm text-muted">표기 (일본어 IME)</span>
-          <input
-            ref={surfaceRef}
-            autoFocus
-            value={surface}
-            lang="ja"
-            className="jp-md rounded-lg border border-border bg-surface px-4 py-3 outline-none focus:border-accent"
-            onChange={(e) => {
-              setSurface(e.target.value);
-              // 표기를 비우면 그 단어에 딸린 읽기도 함께 비운다. 남겨두면 다음 단어에
-              // 이전 읽기가 섞여 들어간다.
-              if (e.target.value === "") {
+        {tab === "paste" ? (
+          <PasteForm
+            studyDay={studyDay}
+            onDone={(n) => {
+              setDays((prev) =>
+                prev.some((g) => g.study_day === studyDay)
+                  ? prev.map((g) =>
+                      g.study_day === studyDay ? { ...g, total: g.total + n } : g,
+                    )
+                  : [
+                      ...prev,
+                      {
+                        study_day: studyDay,
+                        dayIndex: 0,
+                        weekIndex: 0,
+                        total: n,
+                        dueToday: 0,
+                        newCount: n,
+                      },
+                    ].sort((a, b) => a.study_day.localeCompare(b.study_day)),
+              );
+            }}
+          />
+        ) : (
+        <div className="flex flex-col gap-[18px] pt-5">
+          <Field label="표기" hint="일본어 키보드">
+            <input
+              ref={surfaceRef}
+              autoFocus
+              value={surface}
+              lang="ja"
+              className="input h-16 text-[28px]"
+              onChange={(e) => {
+                setSurface(e.target.value);
+                // 표기를 비우면 그 단어에 딸린 읽기도 함께 비운다. 남겨두면 다음 단어에
+                // 이전 읽기가 섞여 들어간다.
+                if (e.target.value === "") {
+                  romaji.current = "";
+                  accumKana.current = "";
+                  readingTouched.current = false;
+                  setGuess(null);
+                  setReading("");
+                }
+              }}
+              onCompositionStart={() => {
+                composing.current = true;
+                setComposingSurface(true);
+              }}
+              onCompositionEnd={(e) => {
+                composing.current = false;
+                setComposingSurface(false);
+                const typed = romaji.current;
                 romaji.current = "";
-                accumKana.current = "";
-                readingTouched.current = false;
+                const kana = readingFromRomaji(typed, e.currentTarget.value);
+                if (!kana) return;
+                accumKana.current += kana;
+                if (!readingTouched.current) {
+                  setReading(accumKana.current);
+                  setGuess({ romaji: typed, kana: accumKana.current });
+                }
+              }}
+              onKeyDown={(e) => {
+                // IME 가 키를 가로채도 code 는 물리 키를 그대로 알려준다.
+                romaji.current = pushRomajiKey(romaji.current, e.code);
+                onEnter(e, surfaceIsKana ? "meaning" : "reading");
+              }}
+            />
+          </Field>
+
+          <div>
+            <Field label="읽기" hint="로마자로 쳐도 됩니다, fukyuu → ふきゅう">
+            <input
+              ref={readingRef}
+              value={surfaceIsKana ? surface.trim() : reading}
+              readOnly={surfaceIsKana}
+              lang="ja"
+              inputMode="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby="add-reading-note"
+              // 금색 = 자동으로 채운 읽기다. 눈으로 확인하고 넘어간다.
+              className={`input h-16 text-[28px] ${surfaceIsKana || guess ? "line-gold" : ""}`}
+              onChange={(e) => {
+                readingTouched.current = true;
                 setGuess(null);
-                setReading("");
-              }
-            }}
-            onCompositionStart={() => {
-              composing.current = true;
-              setComposingSurface(true);
-            }}
-            onCompositionEnd={(e) => {
-              composing.current = false;
-              setComposingSurface(false);
-              const typed = romaji.current;
-              romaji.current = "";
-              const kana = readingFromRomaji(typed, e.currentTarget.value);
-              if (!kana) return;
-              accumKana.current += kana;
-              if (!readingTouched.current) {
-                setReading(accumKana.current);
-                setGuess({ romaji: typed, kana: accumKana.current });
-              }
-            }}
-            onKeyDown={(e) => {
-              // IME 가 키를 가로채도 code 는 물리 키를 그대로 알려준다.
-              romaji.current = pushRomajiKey(romaji.current, e.code);
-              onEnter(e, surfaceIsKana ? "meaning" : "reading");
-            }}
-          />
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className="flex items-center gap-2 text-sm text-muted">
-            읽기
-            {surfaceIsKana ? (
-              <span className="rounded bg-warn-bg px-1.5 py-0.5 text-xs text-warn">
-                가나 단어 · 표기와 같게 자동 확정
-              </span>
-            ) : guess ? (
-              <span className="rounded bg-warn-bg px-1.5 py-0.5 text-xs text-warn tabular-nums">
-                표기에서 친 {guess.romaji} 로 자동 채움 · 맞는지 확인하세요
-              </span>
-            ) : (
-              <span className="text-xs">로마자로 치세요 · fukyuu → ふきゅう</span>
-            )}
-          </span>
-          <input
-            ref={readingRef}
-            value={surfaceIsKana ? surface.trim() : reading}
-            readOnly={surfaceIsKana}
-            lang="ja"
-            inputMode="text"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className={`jp-md rounded-lg border bg-surface px-4 py-3 outline-none focus:border-accent ${
-              surfaceIsKana ? "border-border text-muted" : "border-border"
-            }`}
-            onChange={(e) => {
-              readingTouched.current = true;
-              setGuess(null);
-              setReading(e.target.value);
-            }}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onBlur={() => !surfaceIsKana && setReading(readingKana)}
-            onKeyDown={(e) => onEnter(e, "meaning")}
-          />
-          {showPreview && (
-            <span className="flex items-center gap-2 text-sm">
-              <span className="text-muted">→</span>
-              <b className="jp-md" lang="ja">
-                {readingKana}
-              </b>
-              <button
-                type="button"
-                onClick={() => setReading(toKatakanaReading(reading))}
-                className="rounded-md border border-border px-2 py-0.5 text-xs text-muted"
-              >
-                가타카나로
-              </button>
-            </span>
-          )}
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm text-muted">
-            뜻 (한국어 IME) <span className="text-xs">· 여러 개면 쉼표로 구분</span>
-          </span>
-          <input
-            ref={meaningRef}
-            value={meaning}
-            lang="ko"
-            className="rounded-lg border border-border bg-surface px-4 py-3 text-xl outline-none focus:border-accent"
-            onChange={(e) => setMeaning(e.target.value)}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDown={(e) => onEnter(e, "submit")}
-          />
-        </label>
-
-        <p className="text-xs text-muted">
-          Enter = 다음 칸 · 마지막 칸에서 Enter = 저장하고 첫 칸으로
-        </p>
-
-        {dupes.length > 0 && (
-          <div className="rounded-lg bg-warn-bg px-4 py-3 text-sm text-warn">
-            {dupes.map((d) => (
-              <div key={d.id}>
-                이미 있음 · {d.surface} {d.reading} {d.meaning_ko} ({stageLabel(d.stage)}, 다음
-                복습 {d.next_review})
-              </div>
-            ))}
-            <div className="mt-1 text-xs opacity-80">
-              같은 표기·읽기로 저장하면 진도는 그대로 두고 뜻만 갱신됩니다.
+                setReading(e.target.value);
+              }}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onBlur={() => !surfaceIsKana && setReading(readingKana)}
+              onKeyDown={(e) => onEnter(e, "meaning")}
+            />
+            </Field>
+            {/* 상태 안내는 label 밖에 둔다. 안에 두면 이 칸의 이름에 「표기」가 들어가 위 칸과 구별되지 않는다. */}
+            <div id="add-reading-note">
+              {surfaceIsKana ? (
+                <p className="note mt-1.5">가나 단어라 표기와 같게 확정했습니다.</p>
+              ) : guess ? (
+                <p className="note mt-1.5">
+                  표기에서 친 {guess.romaji} 로 채웠습니다. 맞는지 확인하세요.
+                </p>
+              ) : null}
+              {showPreview && (
+                <p className="mt-1.5 flex items-center gap-3 text-[20px]">
+                  <span>
+                    → <span lang="ja">{readingKana}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReading(toKatakanaReading(reading))}
+                    className="pill pill-sm"
+                  >
+                    가타카나로
+                  </button>
+                </p>
+              )}
             </div>
           </div>
+
+          <Field label="뜻" hint="여러 개면 쉼표로 구분">
+            <input
+              ref={meaningRef}
+              value={meaning}
+              lang="ko"
+              className="input"
+              onChange={(e) => setMeaning(e.target.value)}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDown={(e) => onEnter(e, "submit")}
+            />
+          </Field>
+
+          {dupes.length > 0 && (
+            <div className="appear rounded-[13px] border-2 border-gold px-[18px] py-3.5">
+              {dupes.map((d) => (
+                <p key={d.id}>
+                  이미 있음: <span lang="ja">{d.surface} {d.reading}</span> {d.meaning_ko} ({stageLabel(d.stage)},
+                  다음 복습 {shortDay(d.next_review)})
+                </p>
+              ))}
+              <p className="note mt-1">같은 표기와 읽기로 저장하면 진도는 그대로 두고 뜻만 갱신됩니다.</p>
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className="appear text-red-ink">
+              {error}
+            </p>
+          )}
+
+          <div>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              className="pill pill-fill pill-lg w-full"
+            >
+              저장
+            </button>
+            <p className="mt-2">
+              <Key>Enter 는 다음 칸으로, 마지막 칸에서는 저장하고 첫 칸으로 갑니다.</Key>
+            </p>
+          </div>
+        </div>
         )}
 
-        {error && <p className="text-sm text-danger">{error}</p>}
-
-        <button
-          onClick={() => void save()}
-          disabled={saving}
-          className="rounded-xl bg-accent px-6 py-4 text-base font-semibold text-accent-fg disabled:opacity-50"
-        >
-          저장
-        </button>
+        <section className="pt-8">
+          <h2 className="text-[20px]">최근 추가 {recent.length}개</h2>
+          {recent.length === 0 && <p className="py-3 font-normal">아직 없습니다.</p>}
+          <ul>
+            {recent.map(({ word: w, merged, fresh }) => (
+              <li key={w.id} className={`rule ${fresh ? "row-in" : ""}`}>
+                <button
+                  type="button"
+                  onClick={() => setEditing(w)}
+                  className="press flex w-full flex-wrap items-baseline gap-x-3 py-3 text-left"
+                >
+                  <span className="word" lang="ja">
+                    {w.surface}
+                  </span>
+                  {w.surface !== w.reading && (
+                    <span className="font-normal" lang="ja">
+                      {w.reading}
+                    </span>
+                  )}
+                  {merged && <Badge tone="gold">뜻 갱신</Badge>}
+                  <span className="ml-auto text-right">{w.meaning_ko}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
-      )}
-
-      <section className="mt-12">
-        <h2 className="text-sm text-muted">
-          최근 추가 {recent.length}개
-        </h2>
-        <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
-          {recent.length === 0 && (
-            <li className="px-4 py-6 text-center text-sm text-muted">아직 없습니다.</li>
-          )}
-          {recent.map(({ word: w, merged }) => (
-            <RecentRow
-              key={w.id}
-              word={w}
-              merged={merged}
-              onEdit={() => setEditing(w)}
-              onDeleted={() => removeFromRecent(w)}
-            />
-          ))}
-        </ul>
-      </section>
 
       {editing && (
         <WordEditDialog
@@ -467,61 +431,6 @@ export function AddForm({
           }}
         />
       )}
-    </main>
-  );
-}
-
-/** 최근 추가 목록의 한 줄. 수정은 모달로, 삭제는 여기서 바로. */
-function RecentRow({
-  word: w,
-  merged,
-  onEdit,
-  onDeleted,
-}: {
-  word: Word;
-  merged: boolean;
-  onEdit: () => void;
-  onDeleted: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-
-  async function remove() {
-    if (busy) return;
-    if (!confirm(`"${w.surface}" 를 삭제할까요? 복습 기록도 함께 사라집니다.`)) return;
-    setBusy(true);
-    await deleteWordAction(w.id);
-    setBusy(false);
-    onDeleted();
-  }
-
-  return (
-    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5">
-      <button onClick={onEdit} className="text-left text-xl" lang="ja">
-        {w.surface}
-      </button>
-      {w.surface !== w.reading && (
-        <span className="text-sm text-muted" lang="ja">
-          {w.reading}
-        </span>
-      )}
-      <span className="text-sm">{w.meaning_ko}</span>
-      {merged && (
-        <span className="rounded bg-warn-bg px-1.5 py-0.5 text-xs text-warn">뜻 갱신</span>
-      )}
-
-      <span className="ml-auto flex items-center gap-3 text-xs text-muted tabular-nums">
-        <span>{w.study_day}</span>
-        <button onClick={onEdit} className="underline underline-offset-4">
-          수정
-        </button>
-        <button
-          onClick={() => void remove()}
-          disabled={busy}
-          className="text-danger underline underline-offset-4 disabled:opacity-40"
-        >
-          삭제
-        </button>
-      </span>
-    </li>
+    </Shell>
   );
 }

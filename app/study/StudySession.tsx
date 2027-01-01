@@ -11,6 +11,7 @@ import { createUndoBuffer, releaseUndoBuffer } from "@/lib/grade-client";
 import { RecoveryNotice } from "../RecoveryNotice";
 import { useGradeRecovery } from "../useGradeRecovery";
 import { Badge, Key, WordLine } from "../ui";
+import { useClosing } from "../useClosing";
 import { CardAnswer, CardStage, type SessionCard } from "./CardFace";
 import type { GradeInput, PromptType, QueueCard, QueueWord } from "@/lib/types";
 
@@ -420,6 +421,7 @@ function EditOverlay({
   const [meaning, setMeaning] = useState(card.word.meaning_ko);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { closing, closeThen } = useClosing();
 
   const readingKana = normalizeReading(reading) || surface.trim();
 
@@ -438,19 +440,15 @@ function EditOverlay({
     });
     setBusy(false);
     if (res.ok) {
-      onSaved({
-        id: res.word.id,
-        surface: res.word.surface,
-        reading: res.word.reading,
-        meaning_ko: res.word.meaning_ko,
-      });
+      const { id, surface, reading, meaning_ko } = res.word;
+      closeThen(() => onSaved({ id, surface, reading, meaning_ko }));
     } else {
       setErr(res.reason === "duplicate" ? "같은 표기·읽기의 단어가 이미 있습니다." : "저장 실패");
     }
   }
 
   return (
-    <div className="dialog-back">
+    <div className="dialog-back" data-closing={closing || undefined}>
       <div role="dialog" aria-labelledby="study-edit-title" className="dialog on-black">
         <h2 id="study-edit-title" className="text-[24px] leading-tight">
           이 단어 수정
@@ -493,7 +491,7 @@ function EditOverlay({
             → <b lang="ja">{readingKana}</b>
           </p>
         )}
-        {err && <p className="mt-2 text-[14px] text-red-ink">{err}</p>}
+        {err && <p role="alert" className="appear mt-2 text-[14px] text-red-ink">{err}</p>}
         <div className="mt-5 flex gap-2">
           <button
             type="button"
@@ -503,7 +501,7 @@ function EditOverlay({
           >
             저장
           </button>
-          <button type="button" onClick={onClose} className="pill">
+          <button type="button" onClick={() => closeThen(onClose)} className="pill">
             취소
           </button>
         </div>
@@ -529,11 +527,11 @@ function Done({
   return (
     <main className="split">
       <section className="on-black flex flex-col px-5 pt-16 pb-8 pc:justify-center pc:p-12">
-        <p className="text-[24px] leading-tight">{practice ? "연습 완료" : "오늘의 학습 완료"}</p>
-        <p className="display mt-4 tabular-nums">
+        <p className="rise text-[24px] leading-tight">{practice ? "연습 완료" : "오늘의 학습 완료"}</p>
+        <p className="display rise rise-lead mt-4 tabular-nums">
           {correct} / {answered}
         </p>
-        {rate !== null && <p className="mt-4 text-[20px]">정답률 {rate}%</p>}
+        {rate !== null && <p className="rise rise-2 mt-4 text-[20px]">정답률 {rate}%</p>}
         {practice && (
           <p className="note mt-4">복습 주기는 그대로입니다. 틀린 단어는 오답노트에 기록됐습니다.</p>
         )}
@@ -543,7 +541,7 @@ function Done({
         {missed.length > 0 && (
           <>
             <h2 className="mb-1 text-[20px]">몰랐던 단어 {missed.length}개</h2>
-            <ul>
+            <ul className="rise-list">
               {missed.map((w) => (
                 <WordLine key={w.id} surface={w.surface} reading={w.reading} meaning={w.meaning_ko} />
               ))}

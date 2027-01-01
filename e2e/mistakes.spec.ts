@@ -5,6 +5,10 @@ import { authenticate, resetDb, sql } from "./helpers";
 const choice = (page: Page, n: number) => page.getByLabel(`선택지 ${n}`, { exact: true });
 const choices = (page: Page) => page.getByLabel(/^선택지 \d+$/);
 
+/** 분류는 설명이 붙은 라디오 7개다. 이름은 「분류 + 설명」이라 앞부분으로 찾는다. */
+const category = (page: Page, name: string) => page.getByRole("radio", { name: new RegExp(`^${name}`) });
+const pickedCategory = (page: Page) => page.locator('input[name="category"]:checked'); // 없으면 0개
+
 const day = (hoursAgo: number) =>
   new Date(Date.now() - hoursAgo * 3600_000).toLocaleDateString("en-CA", {
     timeZone: "Asia/Seoul",
@@ -56,10 +60,12 @@ test.describe("오답 기록", () => {
     await page.keyboard.type("쉼표 유무에 따라 다를 거라고 생각했다");
     await page.keyboard.press("Enter");
 
-    const category = page.getByLabel("분류");
-    await expect(category).toBeFocused();
-    await category.selectOption("개념 부족");
-    await category.press("Enter"); // 분류에서 Enter = 저장
+    // 분류로 커서가 오지만 아직 아무것도 골라지지 않았다.
+    await expect(category(page, "개념 부족")).toBeFocused();
+    await expect(pickedCategory(page)).toHaveCount(0);
+    await page.keyboard.press("Space");
+    await expect(category(page, "개념 부족")).toBeChecked();
+    await page.keyboard.press("Enter"); // 분류에서 Enter = 저장
 
     await expect(page.getByRole("status")).toContainText("저장했습니다 · 문법 Part A-3 · 개념 부족");
     expect(await mistakeRows()).toEqual([
@@ -83,12 +89,29 @@ test.describe("오답 기록", () => {
     await expect(choices(page)).toHaveCount(1);
     await expect(choice(page, 1)).toHaveValue("");
     await expect(page.getByLabel("왜 틀렸다고")).toHaveValue("");
-    await expect(category).toHaveValue("");
+    await expect(pickedCategory(page)).toHaveCount(0);
 
     // 화면을 다시 열어도 직전 출처와 문항 번호에서 이어진다.
     await page.reload();
     await expect(page.getByLabel("문항 번호")).toHaveValue("Part A-3");
     await expect(page.getByRole("button", { name: "문법" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("분류를 고르지 않고 Enter 를 누르면 저장하지 않고 알리며, 화살표로 골라 Enter 로 저장한다", async ({ page }) => {
+    await page.goto("/mistakes/new");
+    await page.getByLabel("문항 번호").fill("12");
+    await page.getByLabel("왜 틀렸다고").press("Enter");
+    await expect(category(page, "개념 부족")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("분류를 골라주세요.")).toBeVisible();
+    expect(await mistakeRows()).toHaveLength(0);
+
+    await expect(category(page, "개념 부족")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(category(page, "접속 실수")).toBeChecked();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("status")).toContainText("저장했습니다 · 마스터1500 12 · 접속 실수");
+    expect((await mistakeRows()).map((r) => r.category)).toEqual(["접속 실수"]);
   });
 
   test("선택지는 줄을 더하고 지울 수 있고, 하나도 없이 저장하면 다음 문항도 줄 없이 시작한다", async ({
@@ -119,7 +142,7 @@ test.describe("오답 기록", () => {
     await expect(choices(page)).toHaveCount(3);
 
     // 추가·삭제 버튼은 손가락으로 누를 만한 크기다.
-    for (const name of ["선택지 2 삭제", "+ 선택지 추가"]) {
+    for (const name of ["선택지 2 삭제", "선택지 추가"]) {
       const box = (await page.getByRole("button", { name }).boundingBox())!;
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
     }
@@ -130,11 +153,11 @@ test.describe("오답 기록", () => {
     await expect(choice(page, 2)).toHaveValue("う");
     await expect(choice(page, 2)).toBeFocused();
 
-    await page.getByRole("button", { name: "+ 선택지 추가" }).click();
+    await page.getByRole("button", { name: "선택지 추가" }).click();
     await expect(choice(page, 3)).toBeFocused();
     await page.keyboard.type("え");
 
-    await page.getByLabel("분류").selectOption("문법 구별 실패");
+    await category(page, "문법 구별 실패").check();
     await page.getByRole("button", { name: "저장", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("문법 7 · 문법 구별 실패");
     expect((await mistakeRows()).map((r) => r.question)).toEqual(["あ\nう\nえ"]);
@@ -147,7 +170,7 @@ test.describe("오답 기록", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByLabel("고른 답")).toBeFocused();
     await expect(choices(page)).toHaveCount(0);
-    await page.getByLabel("분류").selectOption("회상 실패");
+    await category(page, "회상 실패").check();
     await page.getByRole("button", { name: "저장", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("문법 8 · 회상 실패");
     expect((await mistakeRows()).map((r) => r.question)).toEqual(["あ\nう\nえ", null]);
@@ -167,17 +190,16 @@ test.describe("오답 기록", () => {
     const chosen = page.getByLabel("고른 답");
     const answer = page.getByLabel("정답");
     const why = page.getByLabel("왜 틀렸다고");
-    const category = page.getByLabel("분류");
     await page.getByLabel("시작 번호").fill("11");
     await page.getByLabel("끝 번호").fill("20");
     await ref.fill("13");
     await choice(page, 1).fill("去年");
-    await page.getByRole("button", { name: "+ 선택지 추가" }).click();
+    await page.getByRole("button", { name: "선택지 추가" }).click();
     await choice(page, 2).fill("去年に");
     await chosen.fill("去年に");
     await answer.fill("去年");
     await why.fill("쉼표 유무에 따라 다를 거라고 생각했다");
-    await category.selectOption("개념 부족");
+    await category(page, "개념 부족").check();
     await page.getByRole("button", { name: "저장", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("저장했습니다 · 마스터1500 13 · 개념 부족");
 
@@ -188,7 +210,7 @@ test.describe("오답 기록", () => {
     await expect(choice(page, 1)).toHaveValue("去年");
     await expect(choice(page, 2)).toHaveValue("去年に");
     await expect(why).toHaveValue("쉼표 유무에 따라 다를 거라고 생각했다");
-    await expect(category).toHaveValue("개념 부족");
+    await expect(category(page, "개념 부족")).toBeChecked();
     await expect(page.getByLabel("시작 번호")).toHaveValue("11");
     await expect(page.getByLabel("끝 번호")).toHaveValue("20");
     await expect(chosen).toHaveValue("");
@@ -233,7 +255,7 @@ test.describe("오답 기록", () => {
     expect(await mistakeRows()).toHaveLength(0);
 
     await page.getByRole("button", { name: "어제" }).click();
-    await page.getByLabel("분류").selectOption("회상 실패");
+    await category(page, "회상 실패").check();
     await page.getByRole("button", { name: "저장", exact: true }).click();
 
     await expect(page.getByRole("status")).toContainText("저장했습니다 · 마스터1500 12 · 회상 실패");
@@ -392,9 +414,9 @@ test.describe("풀이 범위", () => {
 });
 
 /** 오답 칸을 채운다. 분류까지 골라야 저장된다. */
-async function fillMistake(page: Page, ref: string, category = "회상 실패") {
+async function fillMistake(page: Page, ref: string, name = "회상 실패") {
   await page.getByLabel("문항 번호").fill(ref);
-  await page.getByLabel("분류").selectOption(category);
+  await category(page, name).check();
 }
 
 /**
@@ -489,7 +511,7 @@ test.describe("저장 버튼 하나", () => {
     await expect(page.getByLabel("문항 번호")).toHaveValue("13");
 
     // 번호와 분류는 직전 오답에서 남겨 둔 그대로다. 오답을 적는 중이 아니라 범위를 적는 중이다.
-    await expect(page.getByLabel("분류")).toHaveValue("회상 실패");
+    await expect(category(page, "회상 실패")).toBeChecked();
     await from(page).fill("11");
     await to(page).fill("20");
     await saveButton(page).click();
@@ -507,7 +529,7 @@ test.describe("저장 버튼 하나", () => {
     await expect(page.getByText("분류를 골라주세요.")).toBeVisible();
 
     // 분류만 골랐다면 오답을 적으려는 것이다. 적은 것이 없다고 알린다.
-    await page.getByLabel("분류").selectOption("회상 실패");
+    await category(page, "회상 실패").check();
     await saveButton(page).click();
     await expect(page.getByText("문항 번호나 내용을 한 칸 이상 적어주세요.")).toBeVisible();
 
@@ -528,7 +550,7 @@ test.describe("저장 버튼 하나", () => {
     expect(await mistakeRows()).toEqual([]);
     expect(await rangeRows()).toEqual([]);
 
-    await page.getByLabel("분류").selectOption("회상 실패");
+    await category(page, "회상 실패").check();
     await saveButton(page).click();
     await expect(status(page)).toContainText("저장했습니다 · 마스터1500 13");
     await expect(todayRange(page, "마스터1500 11~20번 (10문항)")).toBeVisible();

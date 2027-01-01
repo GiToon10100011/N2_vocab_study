@@ -5,9 +5,11 @@ import { deleteWordAction, setSuspendedAction, updateWordAction } from "@/lib/ac
 import { hasNonKana, normalizeReading } from "@/lib/kana";
 import { stageLabel } from "@/lib/srs";
 import type { Word } from "@/lib/types";
+import { Field, Key, shortDay } from "./ui";
+import { useClosing } from "./useClosing";
 
 /**
- * 단어 수정 모달.
+ * 단어 수정 창.
  * 목록 안에 폼을 펼치면 행 높이가 들쭉날쭉해지고 컨테이너 밖으로 삐져나온다.
  * 목록의 레이아웃을 전혀 건드리지 않도록 화면 위에 띄운다.
  */
@@ -30,6 +32,7 @@ export function WordEditDialog({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const firstRef = useRef<HTMLInputElement>(null);
+  const { closing, closeThen } = useClosing();
 
   const readingKana = normalizeReading(reading) || surface.trim();
   const showPreview = reading.trim().length > 0 && readingKana !== reading.trim();
@@ -63,7 +66,7 @@ export function WordEditDialog({
       ...(accepted.trim() !== (word.accepted_meanings ?? "").trim() ? { accepted_meanings: accepted } : {}),
     });
     setBusy(false);
-    if (res.ok) onSaved(res.word);
+    if (res.ok) closeThen(() => onSaved(res.word));
     else if (res.reason === "duplicate") setErr("같은 표기·읽기의 단어가 이미 있습니다.");
     else setErr("저장하지 못했습니다.");
   }
@@ -74,7 +77,7 @@ export function WordEditDialog({
     setBusy(true);
     await deleteWordAction(word.id);
     setBusy(false);
-    onDeleted(word);
+    closeThen(() => onDeleted(word));
   }
 
   async function toggleSuspend() {
@@ -82,116 +85,106 @@ export function WordEditDialog({
     setBusy(true);
     await setSuspendedAction(word.id, !word.suspended);
     setBusy(false);
-    onSaved({ ...word, suspended: !word.suspended });
+    closeThen(() => onSaved({ ...word, suspended: !word.suspended }));
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="dialog-back"
+      data-closing={closing || undefined}
+      onClick={(e) => e.target === e.currentTarget && closeThen(onClose)}
     >
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-sm font-semibold">단어 수정</h2>
-          <button onClick={onClose} className="text-xs text-muted underline underline-offset-4">
-            닫기 (Esc)
+      <div role="dialog" aria-modal="true" aria-labelledby="word-edit-title" className="dialog on-black">
+        <div className="flex items-center justify-between">
+          <h2 id="word-edit-title" className="text-[24px] leading-tight">
+            단어 수정
+          </h2>
+          <button type="button" onClick={() => closeThen(onClose)} className="text-btn">
+            닫기 <Key>Esc</Key>
           </button>
         </div>
 
-        <div className="mt-5 flex flex-col gap-4">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">표기</span>
+        <div className="mt-3.5 flex flex-col gap-3.5">
+          <Field label="표기">
             <input
               ref={firstRef}
               value={surface}
               onChange={(e) => setSurface(e.target.value)}
               lang="ja"
-              className="rounded-lg border border-border bg-bg px-3 py-2.5 text-xl outline-none focus:border-accent"
+              className="input"
             />
-          </label>
+          </Field>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">읽기 · 로마자로 써도 됩니다</span>
-            <input
-              value={reading}
-              onChange={(e) => setReading(e.target.value)}
-              onBlur={() => setReading(readingKana)}
-              lang="ja"
-              autoCapitalize="none"
-              spellCheck={false}
-              className="rounded-lg border border-border bg-bg px-3 py-2.5 text-xl outline-none focus:border-accent"
-            />
+          <div>
+            <Field label="읽기" hint="로마자로 써도 됩니다">
+              <input
+                value={reading}
+                onChange={(e) => setReading(e.target.value)}
+                onBlur={() => setReading(readingKana)}
+                lang="ja"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="input"
+              />
+            </Field>
             {showPreview && (
-              <span className="text-sm">
-                → <b lang="ja">{readingKana}</b>
-              </span>
+              <p className="mt-1.5">
+                → <span lang="ja">{readingKana}</span>
+              </p>
             )}
-          </label>
+          </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">뜻</span>
-            <input
-              value={meaning}
-              onChange={(e) => setMeaning(e.target.value)}
-              lang="ko"
-              className="rounded-lg border border-border bg-bg px-3 py-2.5 outline-none focus:border-accent"
-            />
-          </label>
+          <Field label="뜻">
+            <input value={meaning} onChange={(e) => setMeaning(e.target.value)} lang="ko" className="input" />
+          </Field>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">정답으로만 인정하는 뜻</span>
-            <input
-              value={accepted}
-              onChange={(e) => setAccepted(e.target.value)}
-              lang="ko"
-              placeholder="쉼표로 나눕니다"
-              className="rounded-lg border border-border bg-bg px-3 py-2.5 outline-none focus:border-accent"
-            />
-            <span className="text-xs text-muted">
-              실전 테스트의 「이것도 정답」으로 더해집니다. 채점에만 쓰이고 복습 카드에는 보이지 않습니다. 잘못 더했으면 여기서 지웁니다.
-            </span>
-          </label>
+          <div>
+            <Field label="정답으로만 인정하는 뜻">
+              <input
+                value={accepted}
+                onChange={(e) => setAccepted(e.target.value)}
+                lang="ko"
+                placeholder="쉼표로 나눕니다"
+                aria-describedby="word-edit-accepted"
+                className="input"
+              />
+            </Field>
+            <p id="word-edit-accepted" className="note mt-1.5">
+              실전 테스트의 「이것도 정답」으로 더해집니다. 채점에만 쓰이고 복습 카드에는 보이지 않습니다. 잘못
+              더했으면 여기서 지웁니다.
+            </p>
+          </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">학습일</span>
+          <Field label="학습일">
             <input
               type="date"
               value={day}
-              aria-label="학습일"
               onChange={(e) => e.target.value && setDay(e.target.value)}
-              className="rounded-lg border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-accent"
+              className="input text-[16px]"
             />
-          </label>
+          </Field>
         </div>
 
-        {err && <p className="mt-4 text-sm text-danger">{err}</p>}
+        {err && (
+          <p role="alert" className="appear mt-3.5 text-[14px] text-red-ink">
+            {err}
+          </p>
+        )}
 
-        <p className="mt-5 text-xs text-muted tabular-nums">
-          {stageLabel(word.stage)} · 다음 복습 {word.next_review} · 정답 {word.correct_count} /
-          오답 {word.wrong_count} · 연속 {word.streak}
-          {word.suspended && " · 보류됨"}
+        <p className="note mt-3.5 tabular-nums">
+          {stageLabel(word.stage)}, 다음 복습 {shortDay(word.next_review)}, 정답 {word.correct_count} / 오답{" "}
+          {word.wrong_count}, 연속 {word.streak}
+          {word.suspended && ", 보류됨"}
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => void save()}
-            disabled={busy}
-            className="flex-1 rounded-lg bg-accent px-4 py-3 font-semibold text-accent-fg disabled:opacity-50"
-          >
+        <div className="mt-3.5 flex gap-2">
+          <button type="button" onClick={() => void save()} disabled={busy} className="pill pill-fill flex-1">
             저장
           </button>
-          <button
-            onClick={() => void toggleSuspend()}
-            disabled={busy}
-            className="rounded-lg border border-border px-4 py-3 text-sm text-muted disabled:opacity-50"
-          >
+          <button type="button" onClick={() => void toggleSuspend()} disabled={busy} className="pill">
             {word.suspended ? "보류 해제" : "보류"}
           </button>
-          <button
-            onClick={() => void remove()}
-            disabled={busy}
-            className="rounded-lg border border-border px-4 py-3 text-sm text-danger disabled:opacity-50"
-          >
+          <button type="button" onClick={() => void remove()} disabled={busy} className="pill line-red">
             삭제
           </button>
         </div>

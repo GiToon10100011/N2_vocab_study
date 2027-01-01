@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Badge, Chip, Key, Shell } from "./ui";
+import { Badge, Chip, Key, Shell, shortDay } from "./ui";
 
 describe("공통 조각", () => {
   it("Chip 은 눌린 상태를 aria-pressed 로 알린다", () => {
@@ -41,5 +41,13 @@ describe("공통 조각", () => {
     expect(html).toContain("본문");
     expect(html).toContain('href="/words"');
     expect(html).not.toContain('href="/stats"');
+  });
+});
+
+describe("shortDay", () => {
+  it("올해 날짜는 월/일만, 다른 해는 연도까지 적는다", () => {
+    expect(shortDay("2027-01-03", "2027-12-31")).toBe("1/3");
+    expect(shortDay("2028-01-03", "2027-12-31")).toBe("2028/1/3");
+    expect(shortDay("2026-12-31", "2027-01-01")).toBe("2026/12/31");
   });
 });

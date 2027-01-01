@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createUndoBuffer, releaseUndoBuffer } from "@/lib/grade-client";
 import type { UndoBuffer } from "@/lib/grade-outbox";
 import { addAcceptedMeaning, judgeMeaning, judgedMeaning, meaningPassed } from "@/lib/meaning-answer";
@@ -10,6 +10,7 @@ import { convertAnswer, judgeReading } from "@/lib/reading-answer";
 import { diffSyllables, type DiffBlock } from "@/lib/syllable-diff";
 import type { TestAnswered, TestQuestion } from "@/lib/types";
 import { RecoveryNotice } from "../RecoveryNotice";
+import { WordLine } from "../ui";
 import { useGradeRecovery } from "../useGradeRecovery";
 import { isSubmitKey } from "./keys";
 import {
@@ -291,96 +292,81 @@ export function TestSession({
     const partials = records.filter((r) => passedOf(r) && r.meaningCredit === 0.5);
 
     const row = ({ question: q, readingCorrect, blocks, typedMeaning, meaningCredit }: Result) => (
-      <li key={q.wordId} className="flex flex-col gap-1 px-4 py-3">
-        <div className="flex flex-wrap items-baseline gap-x-4">
-          <span className="jp-md" lang="ja">
-            {q.surface}
-          </span>
-          <span className="text-base text-muted" lang="ja">
-            {q.reading}
-          </span>
-          <span className="text-base">{q.meaning_ko}</span>
-        </div>
+      <WordLine key={q.wordId} surface={q.surface} reading={q.reading} meaning={q.meaning_ko}>
         {!readingCorrect && (
-          <div className="flex items-baseline gap-2 text-sm text-muted">
-            <span>읽기 내 답</span>
-            <DiffLine blocks={blocks} side="typed" />
-          </div>
+          <p className="font-normal">
+            읽기 내 답 <DiffLine blocks={blocks} side="typed" />
+          </p>
         )}
         {typedMeaning !== null && meaningCredit !== null && meaningCredit < 1 && (
-          <div className="flex items-baseline gap-2 text-sm text-muted">
-            <span>뜻 내 답</span>
-            <span className="text-fg">{typedMeaning}</span>
-            {meaningCredit === 0.5 && <span className="text-warn">부분 정답</span>}
-          </div>
+          <p className="font-normal">
+            뜻 내 답 {typedMeaning}
+            {meaningCredit === 0.5 && !readingCorrect && " (부분 정답)"}
+          </p>
         )}
-      </li>
+      </WordLine>
     );
 
     return (
-      <main className="mx-auto flex min-h-dvh max-w-2xl flex-col px-6 py-12">
-        <section className="rounded-2xl border border-border bg-surface px-6 py-12 text-center">
-          <p className="text-2xl font-semibold">실전 테스트 완료</p>
-          <p data-testid="result-summary" className="mt-4 text-4xl font-semibold tabular-nums">
-            {total}문제 중 {passed}개
+      <main className="split">
+        <section className="on-black flex flex-col px-5 pt-14 pb-7 pc:justify-center pc:p-12">
+          <p className="rise text-[24px] leading-tight">실전 테스트 완료</p>
+          <p data-testid="result-summary" className="display rise rise-lead mt-3.5 tabular-nums">
+            {passed} / {total}
           </p>
-          <p data-testid="result-detail" className="mt-2 text-sm text-muted tabular-nums">
+          <p data-testid="result-detail" className="rise rise-2 mt-4 text-[20px] tabular-nums">
             읽기 {readingOk} / {total}
-            {meaningAsked.length > 0 && ` · 뜻 ${points(meaningScore)} / ${meaningAsked.length}`}
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            틀린 단어는 내일 복습에 다시 나옵니다. 부분 정답은 맞힌 것으로 치고 뜻 점수에 0.5점으로 셉니다.
+            {meaningAsked.length > 0 && `, 뜻 ${points(meaningScore)} / ${meaningAsked.length}`}
           </p>
         </section>
 
-        {misses.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-sm text-muted">틀린 단어 {misses.length}개</h2>
-            <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
-              {misses.map(row)}
-            </ul>
-          </section>
-        )}
+        <section className="px-5 pt-5 pb-[calc(24px+env(safe-area-inset-bottom))] pc:px-10 pc:py-8">
+          <p className="note">
+            틀린 단어는 내일 복습에 다시 나옵니다. 부분 정답은 맞힌 것으로 치고 뜻 점수에 0.5점으로 셉니다.
+          </p>
 
-        {partials.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-sm text-muted">부분 정답 {partials.length}개</h2>
-            <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
-              {partials.map(row)}
-            </ul>
-          </section>
-        )}
+          {misses.length > 0 && (
+            <>
+              <h2 className="mt-5 mb-1 text-[20px]">틀린 단어 {misses.length}개</h2>
+              <ul className="rise-list">{misses.map(row)}</ul>
+            </>
+          )}
 
-        <div className="mt-10">
-          <Link
-            href="/"
-            className="block rounded-xl bg-accent px-6 py-4 text-center text-base font-semibold text-accent-fg"
-          >
-            홈으로
-          </Link>
-        </div>
+          {partials.length > 0 && (
+            <>
+              <h2 className="mt-5 mb-1 text-[20px]">부분 정답 {partials.length}개</h2>
+              <ul className="rise-list">{partials.map(row)}</ul>
+            </>
+          )}
+
+          <div className="mt-auto pt-8">
+            <Link href="/" className="pill pill-fill pill-lg w-full">
+              홈으로
+            </Link>
+          </div>
+        </section>
       </main>
     );
   }
 
   const position = answered.length + index + 1;
-  const progress = Math.round((position / total) * 100);
   const showingResult = step === "reading-result" || step === "meaning-result";
   const field = INPUT_BY_STEP[step];
 
-  // 결과가 나온 입력칸의 테두리: 정답 초록 · 부분 정답 노랑 · 오답 붉은색. 입력하는 동안은 회색이다.
-  const resultTone =
+  // 결과가 나오면 입력칸 테두리가 굵어진다: 정답 검정 · 부분 정답 금색 · 오답 빨강. 입력하는 동안은 가는 검정이다.
+  const resultLine =
     step === "reading-result"
       ? readingResult?.correct
-        ? "border-accent"
-        : "border-danger"
+        ? "border-4"
+        : "border-4 line-red"
       : step === "meaning-result"
         ? meaningResult?.credit === 1
-          ? "border-accent"
+          ? "border-4"
           : meaningResult?.credit === 0.5
-            ? "border-warn"
-            : "border-danger"
-        : "border-border focus:border-muted";
+            ? "border-4 line-gold"
+            : "border-4 line-red"
+        : "";
+  const canAccept = step === "meaning-result" && meaningResult !== null && meaningResult.credit < 1;
 
   return (
     /*
@@ -391,105 +377,115 @@ export function TestSession({
     */
     <main
       data-step={step}
-      className={`fixed inset-x-0 top-0 mx-auto flex max-w-2xl flex-col px-5 pt-[env(safe-area-inset-top)] ${
-        viewport ? "" : "h-dvh"
-      } ${viewport?.keyboard ? "pb-2.5" : "pb-[calc(10px+env(safe-area-inset-bottom))]"}`}
+      className={`on-black fixed inset-x-0 top-0 flex flex-col pc:flex-row ${viewport ? "" : "h-dvh"}`}
       style={
         viewport
           ? { height: viewport.height, transform: viewport.top ? `translateY(${viewport.top}px)` : undefined }
           : undefined
       }
     >
-      <header className="no-select flex min-h-11 items-center justify-between text-sm text-muted">
-        <button onClick={() => void leave()} className="py-2">
-          <span aria-hidden>‹ </span>나가기
-        </button>
-        <span className="tabular-nums">
-          {position} / {total}
-        </span>
-      </header>
-      <div className="h-1 w-full overflow-hidden rounded-full bg-border">
-        <div className="h-full bg-accent transition-all" style={{ width: `${progress}%` }} />
-      </div>
+      <section className="flex min-h-0 flex-1 flex-col pt-[calc(4px+env(safe-area-inset-top))] pr-[max(20px,env(safe-area-inset-right))] pl-[max(20px,env(safe-area-inset-left))] pc:flex-none pc:basis-[56%] pc:px-12 pc:py-8">
+        <header className="no-select flex min-h-11 shrink-0 items-center justify-between">
+          <button type="button" onClick={() => void leave()} className="text-btn pc:text-[16px]">
+            나가기
+          </button>
+          <span className="text-[20px] tabular-nums pc:text-[24px]">
+            {position} / {total}
+          </span>
+        </header>
 
-      <div data-testid={showingResult ? "verdict" : undefined} className="flex min-h-0 flex-1 flex-col">
-        <section
+        <div
           data-testid="question-stage"
           data-keyboard={viewport?.keyboard ? "open" : undefined}
-          className="test-stage min-h-0 flex-1 py-2"
+          className="test-stage min-h-0 flex-1"
+          // 뜻의 길이도 답이다. 뜻을 낸 뒤에만 넣는다.
+          style={
+            step === "meaning-result" ? ({ "--m": [...question.meaning_ko].length } as CSSProperties) : undefined
+          }
         >
           <QuestionFace question={question} readingShown={step !== "reading"} meaningShown={step === "meaning-result"} />
-        </section>
+        </div>
+      </section>
 
-        {/* 판정 줄: 두 줄 자리를 늘 잡아 둔다. 판정이 한 줄을 넘겨도 아래 칸 높이가 그대로라 문제가 움직이지 않는다.
+      <section
+        className={`on-white @container shrink-0 pt-3 pr-[max(16px,env(safe-area-inset-right))] pl-[max(16px,env(safe-area-inset-left))] pc:flex pc:basis-[44%] pc:flex-col pc:justify-center pc:px-10 ${
+          viewport?.keyboard ? "pb-2.5" : "pb-[calc(10px+env(safe-area-inset-bottom))]"
+        }`}
+      >
+        {/* 판정 줄: 두 줄 자리를 늘 잡아 둔다. 판정이 나와도 아래 칸 높이가 그대로라 문제가 움직이지 않는다.
             읽기 입력 중에는 아랫줄(입력칸 바로 위)에 미리보기가, 뜻 입력 중에는 안내만 나온다. */}
-        <div className="flex min-h-12 flex-col items-center justify-end text-center leading-normal">
+        <div
+          data-testid={showingResult ? "verdict" : undefined}
+          className="flex min-h-[54px] flex-col justify-end px-1"
+        >
           {step === "reading-result" && readingResult ? (
             <VerdictLine verdict={readingResult} />
           ) : step === "meaning-result" && meaningResult ? (
             <MeaningVerdictLine verdict={meaningResult} />
           ) : message ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-[14px] text-red-ink">
               {message}
             </p>
           ) : (
             step === "reading" &&
             input.trim() !== "" && (
-              <p data-testid="reading-preview" lang="ja" className="text-base text-muted">
+              <p data-testid="reading-preview" lang="ja" className="truncate font-normal leading-6">
                 → {convertAnswer(input)}
               </p>
             )
           )}
         </div>
-      </div>
 
-      <div className="mt-3 flex gap-2">
-        {/* 입력칸은 친 그대로 둔다. 읽기는 가나로 어떻게 읽히는지 바로 위 미리보기 줄에만 보여 준다. */}
-        <input
-          ref={inputRef}
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            setMessage(null);
-          }}
-          onKeyDown={onKeyDown}
-          onCompositionStart={() => {
-            composingRef.current = true;
-          }}
-          onCompositionEnd={() => {
-            composingRef.current = false;
-          }}
-          readOnly={showingResult}
-          aria-label={field.label}
-          lang={field.lang}
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={field.placeholder}
-          // 초록 · 붉은 테두리는 판정에만 쓴다. 입력하는 동안의 포커스는 회색이다(초록 포커스가 오답과 헷갈렸다).
-          className={`h-11 min-w-0 flex-1 rounded-[10px] border-[1.5px] bg-surface px-3 text-center text-xl outline-none ${resultTone}`}
-        />
-        {step === "meaning-result" && meaningResult && meaningResult.credit < 1 && (
-          // Enter 는 늘 「다음」이다. 이 버튼은 손으로 눌러야 한다 — 실수로 정답 처리되지 않게.
+        <div className="mt-2 flex gap-2">
+          {/* 입력칸은 친 그대로 둔다. 읽기는 가나로 어떻게 읽히는지 바로 위 미리보기 줄에만 보여 준다. */}
+          <input
+            ref={inputRef}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setMessage(null);
+            }}
+            onKeyDown={onKeyDown}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+            }}
+            readOnly={showingResult}
+            aria-label={field.label}
+            lang={field.lang}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={field.placeholder}
+            // 굵은 테두리와 색은 판정에만 쓴다. 포커스 외곽선은 판정과 헷갈려서 끈다(포커스는 늘 이 칸에 있다).
+            className={`input flex-1 px-3 text-center outline-none ${canAccept ? "text-[16px]" : ""} ${resultLine}`}
+          />
+          {canAccept && (
+            // Enter 는 늘 「다음」이다. 이 버튼은 손으로 눌러야 한다 — 실수로 정답 처리되지 않게.
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={acceptMeaning}
+              data-testid="accept-meaning"
+              className="pill shrink-0 px-3.5 text-[14px]"
+            >
+              이것도 정답
+            </button>
+          )}
           <button
+            type="button"
+            // 눌러도 입력칸 포커스를 잃지 않게 한다. 잃으면 아이폰에서 키보드가 내려가고 화면 높이가 다시 바뀐다.
             onPointerDown={(e) => e.preventDefault()}
-            onClick={acceptMeaning}
-            data-testid="accept-meaning"
-            className="h-11 shrink-0 rounded-[10px] border-[1.5px] border-border bg-surface px-3 text-sm font-semibold"
+            onClick={advance}
+            className="pill pill-fill min-w-[72px] shrink-0 px-5"
           >
-            이것도 정답
+            {BUTTON_BY_STEP[step]}
           </button>
-        )}
-        <button
-          // 눌러도 입력칸 포커스를 잃지 않게 한다. 잃으면 아이폰에서 키보드가 내려가고 화면 높이가 다시 바뀐다.
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={advance}
-          className="h-11 min-w-[72px] shrink-0 rounded-[10px] bg-accent px-4 text-base font-semibold text-accent-fg"
-        >
-          {BUTTON_BY_STEP[step]}
-        </button>
-      </div>
+        </div>
+      </section>
     </main>
   );
 }

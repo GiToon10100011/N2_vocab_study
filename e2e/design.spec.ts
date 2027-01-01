@@ -28,14 +28,22 @@ const LONG = [
   { surface: "マイペース", reading: "マイペース", meaning: "마이페이스 (자기 방식대로 일을 진행함)" },
 ];
 
+/** 카드 유형은 무작위로 뽑힌다. 마지막에 틀린 유형으로 고정해 세 유형이 늘 모두 나오게 한다(가나 단어는 늘 뜻 문제). */
+const CARDS = [
+  ...LONG.map((w) => ({ ...w, kind: w.surface === "抽象的だ" ? "s2r" : "r2m" })),
+  { surface: "普及", reading: "ふきゅう", meaning: "보급, 널리 퍼짐", kind: "s2m" },
+];
+
 test.describe("학습 카드의 자리 고정", () => {
   test.beforeEach(async () => {
     await resetDb();
-    await seed(LONG, daysAgo(10));
+    await seed(CARDS, daysAgo(10));
     // 이미 배운 단어라 학습 카드 없이 바로 문제가 나온다.
     await sql().query(
-      `update words set stage = 2, next_review = current_date - 1, correct_count = 2 where note = $1`,
-      [MARK],
+      `update words w set stage = 2, next_review = current_date - 1, correct_count = 2, last_wrong_type = c.kind
+         from unnest($2::text[], $3::text[]) as c(surface, kind)
+        where w.note = $1 and w.surface = c.surface`,
+      [MARK, CARDS.map((c) => c.surface), CARDS.map((c) => c.kind)],
     );
   });
 
@@ -53,13 +61,15 @@ test.describe("학습 카드의 자리 고정", () => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto("/study");
 
-      for (let i = 0; i < LONG.length; i++) {
+      const kinds = new Set<string>();
+      for (let i = 0; i < CARDS.length; i++) {
         const kanji = page.getByTestId("card-kanji");
         const reading = page.getByTestId("card-reading");
         await expect(page.getByRole("button", { name: /정답 보기/ })).toBeVisible();
         await noSideScroll(page, `문제 ${i + 1}`);
         const before = { kanji: await shown(kanji), reading: await shown(reading) };
         expect(before.kanji ?? before.reading, "문제에 보이는 글자").not.toBeNull();
+        kinds.add(!before.kanji ? "r2m" : (await page.getByText("읽기는?").count()) ? "s2r" : "s2m");
 
         const reveal = (await page.getByRole("button", { name: /정답 보기/ }).boundingBox())!;
         await page.getByRole("button", { name: /정답 보기/ }).click();
@@ -100,8 +110,96 @@ test.describe("학습 카드의 자리 고정", () => {
 
         await known.click();
       }
+      expect([...kinds].sort(), "나온 카드 유형").toEqual(["r2m", "s2m", "s2r"]);
       await expect(page.getByText("오늘의 학습 완료")).toBeVisible();
       await noSideScroll(page, "완료");
     });
   }
+});
+
+const PATHS = ["/", "/study", "/test", "/words", "/add", "/mistakes/new", "/stats", "/settings", "/login"];
+
+test.describe("모든 화면", () => {
+  test.beforeEach(async () => {
+    await resetDb();
+    // 오늘 복습 · 오답노트 · 실전 테스트 대상이 모두 있어 홈의 줄이 빠짐없이 나온다.
+    await seed(LONG, daysAgo(10));
+    await sql().query(
+      `update words set stage = 2, next_review = current_date - 1, correct_count = 2, wrong_count = 5 where note = $1`,
+      [MARK],
+    );
+    await sql().query(
+      `insert into reviews (word_id, prompt_type, correct, reviewed_at)
+       select id, 's2r', true, now() - interval '3 days' from words where note = $1`,
+      [MARK],
+    );
+  });
+
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [1280, 800],
+  ]) {
+    test(`${width}×${height} 에서 가로로 넘치지 않는다`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      for (const path of PATHS) {
+        await page.goto(path);
+        await expect(page.locator("main")).toBeVisible();
+        await noSideScroll(page, path);
+      }
+
+      // 목록의 표기와 읽기는 한 줄에 다 보인다. 칸이 좁으면 한 글자씩 세로로 꺾인다.
+      await page.goto("/words");
+      for (const w of LONG) {
+        const row = page.getByRole("button", { name: w.surface });
+        for (const text of new Set([w.surface, w.reading])) {
+          const cell = row.getByText(text, { exact: true });
+          const lines = await cell.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          });
+          expect(lines, `${text} 의 줄 수`).toBe(1);
+        }
+      }
+
+      await page.getByRole("button", { name: "環境" }).click();
+      const dialog = (await page.getByRole("dialog").boundingBox())!;
+      expect(dialog.x, "수정 창 왼쪽").toBeGreaterThanOrEqual(0);
+      expect(dialog.x + dialog.width, "수정 창 오른쪽").toBeLessThanOrEqual(width);
+      await page.getByRole("button", { name: "저장" }).scrollIntoViewIfNeeded();
+      await expect(page.getByRole("button", { name: "저장" })).toBeInViewport();
+    });
+  }
+
+  test("휴대폰에서 입력칸 글자는 16px 이상이고 누르는 것은 44px 이상이다", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of PATHS) {
+      await page.goto(path);
+      await expect(page.locator("main")).toBeVisible();
+      // 16px 보다 작으면 아이폰 사파리가 칸을 누를 때 화면을 확대한다.
+      const small = await page.evaluate(() => {
+        const name = (el: Element) => `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent ?? ""}`.trim();
+        const shown = (sel: string) =>
+          [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.checkVisibility() && el.offsetWidth > 1);
+        return [
+          ...shown("input:not([type=checkbox],[type=radio],[type=range],[type=file]), select, textarea")
+            .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16)
+            .map((el) => `글자 ${getComputedStyle(el).fontSize}: ${name(el)}`),
+          ...shown("a, button, select, input:not([type=checkbox],[type=radio],[type=range])")
+            .filter((el) => el.getBoundingClientRect().height < 44)
+            .map((el) => `높이 ${el.getBoundingClientRect().height}: ${name(el)}`),
+        ];
+      });
+      expect(small, path).toEqual([]);
+    }
+  });
+
+  test("기기가 어두운 모드여도 같은 색이다", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/words");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(page.getByLabel("단어 검색")).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expect(page.getByLabel("단어 검색")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  });
 });

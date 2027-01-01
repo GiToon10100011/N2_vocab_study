@@ -15,7 +15,7 @@
 - `CLAUDE.md` 절대 규칙 1~8. 특히 3: 정답은 공개 전까지 DOM 에 렌더하지 않는다.
 - 이벤트 처리, 상태, 서버 호출 코드는 작업에 적힌 것 말고는 고치지 않는다. 바꾸는 것은 마크업과 클래스다.
 - 채점 버튼은 「알았음」이 왼쪽이다.
-- 색은 `#000` `#fff` `#fe2f2f` `#d90f0f` `#d7b73b` 만. 그림자, 그라데이션, `transition`, `animate` 없음.
+- 색은 `#000` `#fff` `#fe2f2f` `#d90f0f` `#d7b73b` 만. 그림자, 그라데이션 없음. 움직임은 Task 10 의 것만.
 - 휴대폰의 입력칸, 선택 목록, 날짜 칸은 글자 16px 이상. 누르는 것은 44px 이상.
 - 시안에 없는 안내 · 오류 문구는 지금 그대로 둔다. 시안에서 빠진 정보를 지우지 않는다.
 - Next 코드를 쓰기 전에 `node_modules/next/dist/docs/` 의 해당 문서를 본다.
@@ -175,3 +175,11 @@
 - [ ] **Step 5:** 스크래치패드의 WebKit 설정(데스크톱 사파리, iPhone 15)으로 `design.spec.ts` 와 `typing-test.spec.ts` 를 돌려 통과를 본다
 - [ ] **Step 6:** `CLAUDE.md` 를 고친다: 구조에 `app/ui.tsx`, `CardStage` · `CardAnswer`, 자리 고정 규칙과 색 규칙, 분류 라디오, 초록 · 회색 포커스 문장, 테스트 개수. 커밋한다
 - [ ] **Step 7:** 사용자에게 실제 앱 캡처를 보이고, 아이폰 실기기는 미확인이라고 밝히고, main 병합과 push(운영 배포) 승인을 묻는다
+
+### Task 10: 움직임 (2027-01-01 사용자 추가 요청)
+
+**Files:** Create `app/useClosing.ts`, `app/HomeMain.tsx`, `e2e/motion.spec.ts` · Modify `app/globals.css`, `app/design.test.ts`, 각 화면의 클래스 · 규칙은 스펙의 「움직임」
+
+- [ ] **Step 1:** `e2e/motion.spec.ts`: 시작된 전환과 애니메이션을 모두 적어 두고 본다. 카드를 열고 채점하는 동안 하나도 없고 완료 화면에서만 `rise` 가 나온다 / 누르는 동안 `scale(0.97)` · `0.98` / 수정 창은 `transform` 으로 나타나고 단추로 닫으면 `opacity` 가 보이며 Esc 직후에는 없다 / 홈은 처음 열 때만 `rise` / 저장 알림과 새 줄 / `prefers-reduced-motion` 에서는 `fade` 만
+- [ ] **Step 2:** 실패를 본 뒤 구현한다. `design.test.ts` 는 화면 파일에 적은 움직임, `transition: all`, `ease-in`, `scale(0)`, 300ms 초과를 막는다
+- [ ] **Step 3:** 전체 E2E 와 WebKit 을 다시 통과시키고 커밋한다

@@ -523,6 +523,20 @@ test.describe("저장 버튼 하나", () => {
     ]);
   });
 
+  test("잘못 고른 분류를 지우면 오답 없이 범위만 저장된다", async ({ page }) => {
+    await page.goto("/mistakes/new");
+    await expect(page.getByRole("button", { name: "분류 지우기" })).toHaveCount(0);
+    await category(page, "해석 실패").check();
+    await page.getByRole("button", { name: "분류 지우기" }).click();
+    await expect(pickedCategory(page)).toHaveCount(0);
+
+    await from(page).fill("11");
+    await to(page).fill("20");
+    await saveButton(page).click();
+    await expect(todayRange(page, "마스터1500 11~20번 (10문항)")).toBeVisible();
+    expect(await mistakeRows()).toEqual([]);
+  });
+
   test("오답도 범위도 비었으면 아무것도 저장하지 않고 예전처럼 빈 칸을 알린다", async ({ page }) => {
     await page.goto("/mistakes/new");
     await saveButton(page).click();

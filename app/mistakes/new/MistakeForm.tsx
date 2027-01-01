@@ -499,9 +499,24 @@ export function MistakeForm({
           {field(3)}
 
           <div>
-            <span>
-              분류 <span className="note">하나를 고릅니다</span>
-            </span>
+            <div className="flex min-h-11 items-center justify-between">
+              <span>
+                분류 <span className="note">하나를 고릅니다</span>
+              </span>
+              {/* 라디오는 한 번 고르면 스스로 풀 수 없다. 분류가 남으면 오답 없는 날 범위만 저장할 수 없다. */}
+              {category && (
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    setCategory("");
+                    focusCategory();
+                  }}
+                >
+                  분류 지우기
+                </button>
+              )}
+            </div>
             <div role="radiogroup" aria-label="분류" className="mt-1.5">
               {MISTAKE_CATEGORIES.map((c) => (
                 <label

@@ -133,11 +133,14 @@ test.describe("모든 화면", () => {
        select id, 's2r', true, now() - interval '3 days' from words where note = $1`,
       [MARK],
     );
+    // 연도가 붙는 날짜가 목록에서 가장 길다. 오늘이 며칠이든 한 줄은 그렇게 만든다.
+    await sql().query(`update words set next_review = '2031-12-31' where surface = '問い合わせる'`);
   });
 
   for (const [width, height] of [
     [320, 568],
     [390, 844],
+    [1024, 768],
     [1280, 800],
   ]) {
     test(`${width}×${height} 에서 가로로 넘치지 않는다`, async ({ page }) => {
@@ -161,6 +164,31 @@ test.describe("모든 화면", () => {
           });
           expect(lines, `${text} 의 줄 수`).toBe(1);
         }
+        // 줄 안의 글자끼리 겹치지 않는다. 연도가 붙은 날짜가 가장 길다.
+        const overlaps = await row.evaluate((el) => {
+          const boxes: { text: string; r: DOMRect }[] = [];
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (!node.textContent?.trim() || node.parentElement?.closest(".sr-only, .wrong-label")) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const r of range.getClientRects()) if (r.width > 0) boxes.push({ text: node.textContent, r });
+          }
+          return boxes.flatMap((a, i) =>
+            boxes
+              .slice(i + 1)
+              .filter(
+                (b) =>
+                  a.r.left < b.r.right - 1 &&
+                  b.r.left < a.r.right - 1 &&
+                  a.r.top < b.r.bottom - 4 &&
+                  b.r.top < a.r.bottom - 4,
+              )
+              .map((b) => `${a.text} / ${b.text}`),
+          );
+        });
+        expect(overlaps, `${w.surface} 줄에서 겹친 글자`).toEqual([]);
       }
 
       await page.getByRole("button", { name: "環境" }).click();

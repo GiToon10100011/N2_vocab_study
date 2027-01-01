@@ -419,16 +419,13 @@ export function AddForm({
 
       {editing && (
         <WordEditDialog
+          key={editing.id}
           word={editing}
           onClose={() => setEditing(null)}
-          onSaved={(next) => {
-            setRecent((r) => r.map((e) => (e.word.id === next.id ? { ...e, word: next } : e)));
-            setEditing(null);
-          }}
-          onDeleted={(w) => {
-            removeFromRecent(w);
-            setEditing(null);
-          }}
+          onSaved={(next) =>
+            setRecent((r) => r.map((e) => (e.word.id === next.id ? { ...e, word: next } : e)))
+          }
+          onDeleted={removeFromRecent}
         />
       )}
     </Shell>

@@ -148,7 +148,7 @@ export function WordList({
       </div>
 
       <div className="px-5 pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] pc:px-0">
-        <div aria-hidden className="word-row rule note hidden pb-2 pc:grid">
+        <div aria-hidden className="word-row word-head rule note pb-2">
           <span>표기</span>
           <span>읽기</span>
           <span>뜻</span>
@@ -169,16 +169,11 @@ export function WordList({
 
       {editing && (
         <WordEditDialog
+          key={editing.id}
           word={editing}
           onClose={() => setEditing(null)}
-          onSaved={(next) => {
-            setRows((r) => r.map((x) => (x.id === next.id ? next : x)));
-            setEditing(null);
-          }}
-          onDeleted={(w) => {
-            removeLocally(w.id);
-            setEditing(null);
-          }}
+          onSaved={(next) => setRows((r) => r.map((x) => (x.id === next.id ? next : x)))}
+          onDeleted={(w) => removeLocally(w.id)}
         />
       )}
     </Shell>
@@ -192,11 +187,11 @@ export function WordRow({ word: w, onEdit }: { word: Word; onEdit: () => void })
   return (
     <li className="rule">
       <button type="button" onClick={onEdit} className="press word-row">
-        <span className="word [grid-area:surface]" lang="ja">
+        <span className="word" lang="ja">
           {w.surface}
         </span>
         {w.surface !== w.reading && (
-          <span className="text-[14px] font-normal [grid-area:reading] pc:text-[16px]" lang="ja">
+          <span className="reading" lang="ja">
             {w.reading}
           </span>
         )}
@@ -209,7 +204,7 @@ export function WordRow({ word: w, onEdit }: { word: Word; onEdit: () => void })
           {w.wrong_count > 0 && (
             <span className="[grid-area:wrong]">
               <span className="font-extrabold text-red-ink">
-                <span className="pc:sr-only">틀림 </span>
+                <span className="wrong-label">틀림 </span>
                 {w.wrong_count}
               </span>
               {answered > 0 && (
@@ -223,7 +218,7 @@ export function WordRow({ word: w, onEdit }: { word: Word; onEdit: () => void })
             {shortDay(w.next_review)}
           </span>
         </span>
-        <span aria-hidden className="hidden text-[14px] [grid-area:edit] pc:inline">
+        <span aria-hidden className="edit">
           수정
         </span>
       </button>

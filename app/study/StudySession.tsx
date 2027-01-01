@@ -398,7 +398,6 @@ export function StudySession({
                   : c,
               ),
             );
-            setEditing(false);
           }}
         />
       )}
@@ -421,7 +420,7 @@ function EditOverlay({
   const [meaning, setMeaning] = useState(card.word.meaning_ko);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const { closing, closeThen } = useClosing();
+  const { closing, close } = useClosing(onClose);
 
   const readingKana = normalizeReading(reading) || surface.trim();
 
@@ -441,7 +440,8 @@ function EditOverlay({
     setBusy(false);
     if (res.ok) {
       const { id, surface, reading, meaning_ko } = res.word;
-      closeThen(() => onSaved({ id, surface, reading, meaning_ko }));
+      onSaved({ id, surface, reading, meaning_ko });
+      close();
     } else {
       setErr(res.reason === "duplicate" ? "같은 표기·읽기의 단어가 이미 있습니다." : "저장 실패");
     }
@@ -501,7 +501,7 @@ function EditOverlay({
           >
             저장
           </button>
-          <button type="button" onClick={() => closeThen(onClose)} className="pill">
+          <button type="button" onClick={close} className="pill">
             취소
           </button>
         </div>

@@ -462,7 +462,7 @@ body:has(> main.on-black) {
     font-weight: 400;
   }
 
-  /* 단어 목록의 한 줄. 휴대폰은 두 줄(표기 · 읽기 · 배지 / 뜻 · 상태), PC 는 머리줄과 맞는 격자다.
+  /* 단어 목록의 한 줄. 두 줄(표기 · 읽기 · 배지 / 뜻 · 상태)이고, 칸이 다 들어가는 1280px 부터만 머리줄과 맞는 격자다.
      같은 마크업 하나로 그린다 — 두 벌이면 화면 읽기 프로그램이 같은 단어를 두 번 읽는다. */
   .word-row {
     display: flex;
@@ -489,6 +489,14 @@ body:has(> main.on-black) {
     flex: 1 1 0;
     order: 3;
     min-width: 0;
+  }
+  .word-row > .reading {
+    font-size: 14px;
+    font-weight: 400;
+  }
+  .word-row > .edit,
+  .word-row.word-head {
+    display: none;
   }
   .word-row > .meta {
     display: flex;
@@ -611,15 +619,29 @@ body:has(> main.on-black) {
       top: 0;
       height: 100dvh;
     }
-    .word-row {
+    .dialog-back {
+      align-items: center;
+    }
+  }
+
+  @media (min-width: 1280px) and (min-height: 500px) {
+    .word-row,
+    .word-row.word-head {
       display: grid;
       grid-template-areas: "surface reading meaning wrong stage badges next edit";
       grid-template-columns:
-        minmax(0, 21fr) minmax(0, 18fr) minmax(0, 18fr) minmax(0, 11fr) minmax(0, 7fr)
-        minmax(0, 8fr) minmax(0, 11fr) minmax(0, 5fr);
+        minmax(0, 22fr) minmax(0, 18fr) minmax(0, 17fr) minmax(0, 11fr) minmax(0, 7fr)
+        minmax(0, 8fr) minmax(0, 12fr) minmax(0, 5fr);
     }
     .word-row::after {
       content: none;
+    }
+    .word-row > .word {
+      grid-area: surface;
+    }
+    .word-row > .reading {
+      grid-area: reading;
+      font-size: 16px;
     }
     .word-row > .meaning {
       grid-area: meaning;
@@ -636,8 +658,18 @@ body:has(> main.on-black) {
       font-size: 16px;
       font-weight: 800;
     }
-    .dialog-back {
-      align-items: center;
+    .word-row > .edit {
+      display: inline;
+      grid-area: edit;
+      font-size: 14px;
+    }
+    /* 머리줄에 「틀림」이 있다. 화면 읽기 프로그램에는 남긴다. */
+    .word-row .wrong-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
 }

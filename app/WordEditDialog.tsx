@@ -12,6 +12,9 @@ import { useClosing } from "./useClosing";
  * 단어 수정 창.
  * 목록 안에 폼을 펼치면 행 높이가 들쭉날쭉해지고 컨테이너 밖으로 삐져나온다.
  * 목록의 레이아웃을 전혀 건드리지 않도록 화면 위에 띄운다.
+ *
+ * onSaved · onDeleted 는 결과가 나오는 즉시 부른다. 그때 창은 이미 닫혔을 수도 있으니 창을 닫는 일은 onClose 에서만 한다.
+ * 여는 쪽은 key 로 단어를 구별한다 — 앞 창이 사라지는 동안 다른 단어를 열 수 있다.
  */
 export function WordEditDialog({
   word,
@@ -32,7 +35,7 @@ export function WordEditDialog({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const firstRef = useRef<HTMLInputElement>(null);
-  const { closing, closeThen } = useClosing();
+  const { closing, close } = useClosing(onClose);
 
   const readingKana = normalizeReading(reading) || surface.trim();
   const showPreview = reading.trim().length > 0 && readingKana !== reading.trim();
@@ -66,8 +69,10 @@ export function WordEditDialog({
       ...(accepted.trim() !== (word.accepted_meanings ?? "").trim() ? { accepted_meanings: accepted } : {}),
     });
     setBusy(false);
-    if (res.ok) closeThen(() => onSaved(res.word));
-    else if (res.reason === "duplicate") setErr("같은 표기·읽기의 단어가 이미 있습니다.");
+    if (res.ok) {
+      onSaved(res.word);
+      close();
+    } else if (res.reason === "duplicate") setErr("같은 표기·읽기의 단어가 이미 있습니다.");
     else setErr("저장하지 못했습니다.");
   }
 
@@ -77,7 +82,8 @@ export function WordEditDialog({
     setBusy(true);
     await deleteWordAction(word.id);
     setBusy(false);
-    closeThen(() => onDeleted(word));
+    onDeleted(word);
+    close();
   }
 
   async function toggleSuspend() {
@@ -85,21 +91,22 @@ export function WordEditDialog({
     setBusy(true);
     await setSuspendedAction(word.id, !word.suspended);
     setBusy(false);
-    closeThen(() => onSaved({ ...word, suspended: !word.suspended }));
+    onSaved({ ...word, suspended: !word.suspended });
+    close();
   }
 
   return (
     <div
       className="dialog-back"
       data-closing={closing || undefined}
-      onClick={(e) => e.target === e.currentTarget && closeThen(onClose)}
+      onClick={(e) => e.target === e.currentTarget && close()}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="word-edit-title" className="dialog on-black">
         <div className="flex items-center justify-between">
           <h2 id="word-edit-title" className="text-[24px] leading-tight">
             단어 수정
           </h2>
-          <button type="button" onClick={() => closeThen(onClose)} className="text-btn">
+          <button type="button" onClick={close} className="text-btn">
             닫기 <Key>Esc</Key>
           </button>
         </div>

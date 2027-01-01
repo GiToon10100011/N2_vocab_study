@@ -392,7 +392,7 @@ body:has(> main.on-black) {
       font-size: max(36px, min(98cqw / var(--n), 48cqh, 280px));
     }
     .fit-reading {
-      font-size: max(24px, min(98cqw / var(--n), 65px));
+      font-size: max(24px, min(98cqw / var(--n), 550px / var(--n), 65px)); /* 밑줄 너비 560px 안에 한 줄로 */
     }
     .study-answer {
       padding: 32px 40px;

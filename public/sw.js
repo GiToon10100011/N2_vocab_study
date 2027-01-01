@@ -3,7 +3,7 @@
  * 불변인 정적 자산만 캐시하고, 페이지와 API 는 항상 네트워크로 보낸다.
  * (학습 데이터는 서버가 단일 출처여야 하므로 응답을 캐시하지 않는다)
  */
-const VERSION = "n2v-v1";
+const VERSION = "n2v-v2";
 const STATIC = /^\/(?:_next\/static\/|icon-|apple-touch-icon|favicon)/;
 
 self.addEventListener("install", () => {

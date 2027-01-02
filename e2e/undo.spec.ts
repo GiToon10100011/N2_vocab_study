@@ -249,7 +249,7 @@ test.describe("채점 복구", () => {
     await again.goto("/");
 
     await expect.poll(reviewCount).toBe(2);
-    await expect(again.locator("span.text-3xl")).toHaveText("2"); // 남은 복습
+    await expect(again.getByTestId("today-count")).toHaveText("2"); // 남은 복습
     await expectAppliedOnce();
 
     await again.getByRole("link", { name: /시작/ }).click();

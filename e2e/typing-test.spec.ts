@@ -162,11 +162,9 @@ test.describe("실전 테스트 화면", () => {
         await expect(page.getByTestId("reading-preview")).toContainText("ちゅうそうてき");
         await answerBox(page).press("Enter");
         const verdict = page.getByTestId("verdict");
-        await expect(verdict).toContainText("읽기");
-        await expect(verdict).toContainText("틀렸습니다");
+        await expect(verdict).toContainText("읽기를 틀렸습니다");
         await expect(page.locator("main")).toContainText("ちゅうしょうてき");
-        await expect(verdict).toContainText("[そ]");
-        await expect(verdict).toContainText("[しょ]");
+        await expect(verdict.locator("mark")).toHaveText(["そ", "しょ"]);
         // 읽기를 낸 뒤에도 뜻은 DOM 에 없다 — 뜻을 묻는 동안 답이 드러나지 않는다
         expect(await page.locator("main").innerHTML()).not.toContain("추상적");
 
@@ -176,9 +174,7 @@ test.describe("실전 테스트 화면", () => {
         expect(await page.locator("main").innerHTML()).not.toContain("추상적");
         await meaningBox(page).fill("추상"); // 어근만 쳤다: 부분 정답
         await meaningBox(page).press("Enter");
-        await expect(verdict).toContainText("뜻");
-        await expect(verdict).toContainText("부분 정답");
-        await expect(verdict).toContainText("0.5");
+        await expect(verdict).toContainText("부분 정답, 0.5점");
         await expect(page.locator("main")).toContainText("추상적"); // 정답 뜻은 이제 나온다
         await meaningBox(page).press("Enter");
       } else {
@@ -186,8 +182,8 @@ test.describe("실전 테스트 화면", () => {
       }
     }
 
-    await expect(page.getByTestId("result-summary")).toHaveText("3문제 중 2개");
-    await expect(page.getByTestId("result-detail")).toHaveText("읽기 2 / 3 · 뜻 2.5 / 3");
+    await expect(page.getByTestId("result-summary")).toHaveText("2 / 3");
+    await expect(page.getByTestId("result-detail")).toHaveText("읽기 2 / 3, 뜻 2.5 / 3");
     await expect(page.getByText("부분 정답 1개")).toHaveCount(0); // 읽기를 틀려 틀린 단어로 센다
     await expect(page.getByText("틀린 단어 1개")).toBeVisible();
     await expect.poll(reviewCount).toBe(6); // 끝나면 곧바로 서버로 간다 (단어마다 읽기 · 뜻 두 줄)
@@ -244,8 +240,8 @@ test.describe("실전 테스트 화면", () => {
     await expect(page.getByText("2 / 3")).toBeVisible(); // 이미 푼 한 문제는 세어서 이어 간다
     await solve(page);
     await solve(page);
-    await expect(page.getByTestId("result-summary")).toHaveText("3문제 중 3개");
-    await expect(page.getByTestId("result-detail")).toHaveText("읽기 3 / 3 · 뜻 3 / 3");
+    await expect(page.getByTestId("result-summary")).toHaveText("3 / 3");
+    await expect(page.getByTestId("result-detail")).toHaveText("읽기 3 / 3, 뜻 3 / 3");
   });
 
   test("읽기만 내고 나가면 그 문항은 안 푼 채로 남아 처음부터 다시 나온다", async ({ page }) => {
@@ -292,7 +288,7 @@ test.describe("실전 테스트 화면", () => {
     );
     await expect(page.getByTestId("verdict")).toHaveCount(0);
     await box.press("Enter");
-    await expect(page.getByTestId("verdict")).toContainText("맞았습니다");
+    await expect(page.getByTestId("verdict")).toContainText("뜻을 맞혔습니다");
   });
 
   test("뜻을 틀리면 「이것도 정답」으로 친 뜻을 정답으로 인정할 수 있다 — 단어의 뜻은 그대로고 Enter 는 늘 다음이다", async ({
@@ -307,7 +303,7 @@ test.describe("실전 테스트 화면", () => {
     await answerBox(page).press("Enter");
     await meaningBox(page).fill(synonym);
     await meaningBox(page).press("Enter");
-    await expect(page.getByTestId("verdict")).toContainText("틀렸습니다");
+    await expect(page.getByTestId("verdict")).toContainText("뜻을 틀렸습니다");
 
     const accept = page.getByTestId("accept-meaning");
     await accept.click();
@@ -323,7 +319,7 @@ test.describe("실전 테스트 화면", () => {
     // 둘째 문제는 뜻을 틀린 채 Enter 로 넘긴다 — 「이것도 정답」은 눌리지 않는다
     const second = await solve(page, { meaning: "wrong" });
     await solve(page);
-    await expect(page.getByTestId("result-summary")).toHaveText("3문제 중 2개");
+    await expect(page.getByTestId("result-summary")).toHaveText("2 / 3");
     await expect(page.getByTestId("result-detail")).toContainText("뜻 2 / 3");
 
     // 끝 화면이 뜰 때 남은 답을 보낸다. 반영될 때까지 기다린다.
@@ -352,7 +348,7 @@ test.describe("실전 테스트 화면", () => {
     await solve(page, { meaning: "wrong" });
     await solve(page, { meaning: "wrong" });
     await solve(page, { meaning: "wrong" });
-    await expect(page.getByTestId("result-summary")).toHaveText("3문제 중 3개");
+    await expect(page.getByTestId("result-summary")).toHaveText("3 / 3");
     await expect(page.getByTestId("result-detail")).toContainText("뜻 3 / 3");
 
     await expect
@@ -408,7 +404,7 @@ test.describe("실전 테스트 화면", () => {
     await expect(surfaceOf(page)).toBeVisible();
     await expect(page.getByText("2 / 2")).toBeVisible();
     await solve(page);
-    await expect(page.getByTestId("result-summary")).toHaveText("2문제 중 2개");
+    await expect(page.getByTestId("result-summary")).toHaveText("2 / 2");
 
     await page.getByRole("link", { name: "홈으로" }).click();
     await expect(testCard(page)).toHaveCount(0);
@@ -743,7 +739,7 @@ test.describe("「이것도 정답」과 묶어 보내기", () => {
       }
       await meaningBox(page).press("Enter");
     }
-    await expect(page.getByTestId("result-summary")).toHaveText("11문제 중 11개");
+    await expect(page.getByTestId("result-summary")).toHaveText("11 / 11");
 
     await expect.poll(async () => (await itemRows()).filter((r) => (r as { answered: boolean }).answered).length).toBe(11);
     expect(await acceptedOf(tenth)).toBe("엉뚱");
@@ -991,7 +987,7 @@ test.describe("스키마보다 코드가 먼저 올라간 DB (Review Focus 4)", 
 
       // 홈에는 테스트 카드가 없고, /test 는 낼 수 있는 단어가 없다고 안내한다
       await page.goto("/");
-      await expect(page.getByText("오늘의 복습 주기")).toBeVisible();
+      await expect(page.getByTestId("today-count")).toBeVisible();
       await expect(testCard(page)).toHaveCount(0);
       await page.goto("/test");
       await expect(page.getByText("지금 낼 수 있는 단어가 없습니다")).toBeVisible();
@@ -1081,7 +1077,7 @@ test.describe("스키마보다 코드가 먼저 올라간 DB (Review Focus 4)", 
 test.describe("실전 테스트 설정", () => {
   test("문제 수를 바꿔 저장하고, 범위 밖 값은 10~100 으로 맞춘다", async ({ page }) => {
     await page.goto("/settings");
-    const size = page.getByLabel(/실전 테스트 문제 수/);
+    const size = page.getByLabel(/문제 수/);
     await expect(size).toHaveValue("40");
 
     await size.fill("10");

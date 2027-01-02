@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { MARK, authenticate, resetDb, seed, sql, wordRow } from "./helpers";
 
 const TODAY = new Date(Date.now() - 4 * 3600_000).toLocaleDateString("en-CA", {
@@ -191,8 +191,9 @@ test.describe("단어 목록", () => {
     await seed([{ surface: "協力", reading: "きょうりょく", meaning: "협력" }], TODAY);
   });
 
-  test("모달로 수정하고 행에서 삭제한다", async ({ page }) => {
+  test("줄을 누르면 수정 창이 열리고, 삭제는 그 창에만 있다", async ({ page }) => {
     await page.goto("/words");
+    await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(0);
     await page.getByRole("button", { name: "協力" }).click();
 
     await expect(page.getByRole("heading", { name: "단어 수정" })).toBeVisible();
@@ -203,9 +204,96 @@ test.describe("단어 목록", () => {
     await expect(page.getByRole("heading", { name: "단어 수정" })).toBeHidden();
     await expect(page.getByText("협력·협조")).toBeVisible();
 
+    await page.getByRole("button", { name: "協力" }).click();
     page.once("dialog", (d) => d.accept());
-    await page.getByRole("button", { name: "삭제" }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
     await expect(page.getByText("협력·협조")).toBeHidden();
+  });
+
+  /** 이 뒤의 서버 요청을 붙들어 둔다. 돌려준 함수를 부르면 한꺼번에 나간다. */
+  async function holdPosts(page: Page) {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/*", async (route) => {
+      if (route.request().method() === "POST") await gate;
+      await route.continue();
+    });
+    return release;
+  }
+
+  test("저장이나 삭제의 응답이 오기 전에 창을 닫아도 목록은 바뀐 대로다", async ({ page }) => {
+    await page.goto("/words");
+    const dialog = page.getByRole("dialog");
+
+    await page.getByRole("button", { name: "協力" }).click();
+    await page.getByLabel("뜻", { exact: true }).fill("협력·협조");
+    let release = await holdPosts(page);
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await page.getByRole("button", { name: /닫기/ }).click();
+    await expect(dialog).toHaveCount(0);
+    release();
+    await expect(page.getByText("협력·협조")).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
+
+    await page.getByRole("button", { name: "協力" }).click();
+    release = await holdPosts(page);
+    page.once("dialog", (d) => d.accept());
+    await dialog.getByRole("button", { name: "삭제" }).click();
+    await page.getByRole("button", { name: /닫기/ }).click();
+    await expect(dialog).toHaveCount(0);
+    release();
+    await expect(page.getByRole("button", { name: "協力" })).toHaveCount(0);
+  });
+
+  test("학습 중에 고친 단어도 응답 전에 취소를 누르면 카드에 반영된다", async ({ page }) => {
+    await page.goto("/study");
+    await expect(page.getByText("協力").first()).toBeVisible();
+    await page.keyboard.press("e");
+    await page.getByRole("dialog").getByLabel("표기").fill("協力者");
+    const release = await holdPosts(page);
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await page.getByRole("button", { name: "취소" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    release();
+    await expect(page.getByText("協力者").first()).toBeVisible();
+  });
+
+  test("창이 사라지는 동안 다른 줄을 누르면 그 단어의 창이 열린다", async ({ page }) => {
+    await seed([{ surface: "環境", reading: "かんきょう", meaning: "환경" }], TODAY);
+    await page.goto("/words");
+    await page.getByRole("button", { name: "協力" }).click();
+    await page.evaluate(async () => {
+      const button = (text: string) =>
+        [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
+      button("닫기").click();
+      await new Promise((r) => setTimeout(r, 80));
+      button("環境").click();
+    });
+    await page.waitForTimeout(400); // 앞 창이 닫히는 시간(200ms)이 지난 뒤에도 남아 있어야 한다
+    await expect(page.getByRole("dialog").getByLabel("표기")).toHaveValue("環境");
+  });
+
+  test("거르기는 다시 누르면 풀리고, 「전체」는 모두 푼다", async ({ page }) => {
+    await page.goto("/words");
+    const chip = (name: string) => page.getByRole("button", { name, exact: true });
+    await expect(chip("전체")).toHaveAttribute("aria-pressed", "true");
+
+    await chip("신규").click();
+    await expect(chip("신규")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip("전체")).toHaveAttribute("aria-pressed", "false");
+    await chip("신규").click();
+    await expect(chip("신규")).toHaveAttribute("aria-pressed", "false");
+    await expect(chip("전체")).toHaveAttribute("aria-pressed", "true");
+
+    await chip("오답노트").click();
+    await chip("신규").click();
+    await page.getByLabel("학습일로 거르기").selectOption(TODAY);
+    await expect(page.getByText("해당하는 단어가 없습니다.")).toBeVisible(); // 틀린 적 없는 단어다
+    await chip("전체").click();
+    await expect(chip("오답노트")).toHaveAttribute("aria-pressed", "false");
+    await expect(chip("신규")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByLabel("학습일로 거르기")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "協力" })).toBeVisible();
   });
 
   test("더한 뜻은 목록에 안 보이고 수정 창에서만 보인다 — 뜻만 고치면 그대로이고, 비우면 지워진다", async ({ page }) => {

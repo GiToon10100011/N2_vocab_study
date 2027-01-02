@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "N2 단어",
-    statusBarStyle: "default",
+    statusBarStyle: "black",
   },
   icons: {
     icon: [
@@ -27,10 +27,8 @@ export const viewport: Viewport = {
   // 확대를 막지 않는다. 한자를 크게 보려는 사용자를 가로막을 이유가 없고,
   // maximum-scale 제한은 접근성 검사에서도 실패한다.
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fbfbfa" },
-    { media: "(prefers-color-scheme: dark)", color: "#131313" },
-  ],
+  // 모든 화면의 맨 위가 검은 면이다.
+  themeColor: "#000000",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -43,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;800&family=Noto+Sans+JP:wght@400;700;800&family=Noto+Sans+KR:wght@400;800&display=swap"
         />
       </head>
       <body className="min-h-full">

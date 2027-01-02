@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, useState } from "react";
 import { addMistakeAction } from "@/lib/actions/mistakes";
 import {
@@ -21,6 +20,7 @@ import {
 } from "@/lib/mistakes";
 import { saveStudyRangeAction } from "@/lib/actions/study-ranges";
 import { addDays } from "@/lib/srs";
+import { Badge, Chip, DayPicker, Field, Key, Shell } from "../../ui";
 import {
   RANGE_SKIPPED_TEXT,
   STUDY_RANGE_MAX,
@@ -105,7 +105,7 @@ export function MistakeForm({
    */
   const kept = useRef<KeptFields>({ ref: initialRef, question: "", why: "", category: "" });
   const inputs = useRef<Partial<Record<FieldKey, HTMLInputElement | null>>>({});
-  const categoryRef = useRef<HTMLSelectElement>(null);
+  const categoryInputs = useRef<Partial<Record<string, HTMLInputElement | null>>>({});
   const choiceInputs = useRef(new Map<number, HTMLInputElement>());
   const addChoiceRef = useRef<HTMLButtonElement>(null);
   const nextChoiceId = useRef(1);
@@ -114,6 +114,11 @@ export function MistakeForm({
   // IME 조합 중에 눌린 Enter 는 "변환 확정"이므로 칸 이동에 쓰면 안 된다.
   const composing = useRef(false);
 
+  /** 분류로 커서를 옮긴다. 골라 둔 것이 있으면 그 줄, 없으면 첫 줄이다(옮기기만 하고 고르지는 않는다). */
+  function focusCategory() {
+    categoryInputs.current[category || MISTAKE_CATEGORIES[0].name]?.focus();
+  }
+
   /**
    * 저장 버튼 하나가 오답과 풀이 범위를 함께 다룬다(무엇을 저장할지는 planFormSave 가 정한다).
    * 둘은 따로 실패할 수 있다. 오답이 먼저 저장되고 범위가 실패하면 오답은 남고 범위만 다시 누르면 된다 —
@@ -121,10 +126,9 @@ export function MistakeForm({
    */
   async function save() {
     if (saving) return;
-    // 분류는 select 에서 직접 읽는다. Enter 로 저장할 때 state 가 한 박자 늦을 수 있다(아래 참고).
     const input = {
       source,
-      category: categoryRef.current?.value ?? category,
+      category,
       ...values,
       question: joinChoices(choices.map((c) => c.text)),
     };
@@ -166,7 +170,7 @@ export function MistakeForm({
       if (!checked.ok) {
         // 오답이 저장되지 않으면 범위도 보내지 않는다. 오답 없이 범위만 따로 저장되어 어긋나지 않게.
         setError(ERROR_TEXT[checked.reason]);
-        if (checked.reason === "category") categoryRef.current?.focus();
+        if (checked.reason === "category") focusCategory();
         else inputs.current.ref?.focus();
         return;
       }
@@ -279,7 +283,7 @@ export function MistakeForm({
     }
     const next = FIELDS[index + 1];
     if (next) inputs.current[next.key]?.focus();
-    else categoryRef.current?.focus();
+    else focusCategory();
   }
 
   function addChoice() {
@@ -315,11 +319,7 @@ export function MistakeForm({
   function field(index: number) {
     const f = FIELDS[index];
     return (
-      <label className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-sm text-muted">
-          {f.label}
-          {f.hint && <span className="text-xs"> · {f.hint}</span>}
-        </span>
+      <Field label={f.label} hint={f.hint}>
         <input
           ref={(el) => {
             inputs.current[f.key] = el;
@@ -332,7 +332,7 @@ export function MistakeForm({
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          className="min-w-0 rounded-lg border border-border bg-surface px-4 py-3 text-lg outline-none focus:border-accent"
+          className={`input ${f.key === "why" ? "text-[16px]" : ""}`}
           onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
           onCompositionStart={() => {
             composing.current = true;
@@ -342,7 +342,7 @@ export function MistakeForm({
           }}
           onKeyDown={(e) => onEnter(e, index)}
         />
-      </label>
+      </Field>
     );
   }
 
@@ -359,7 +359,7 @@ export function MistakeForm({
         maxLength={4}
         enterKeyHint={isFrom ? "next" : "done"}
         autoComplete="off"
-        className="w-20 rounded-lg border border-border bg-bg px-2 py-2.5 text-center text-lg tabular-nums outline-none focus:border-accent"
+        className="input w-[92px] px-2 text-center text-[24px] tabular-nums"
         onChange={(e) => setRange((r) => ({ ...r, [key]: e.target.value }))}
         onFocus={(e) => e.target.select()}
         onKeyDown={(e) => {
@@ -380,255 +380,223 @@ export function MistakeForm({
   );
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-8">
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold">오답 기록</h1>
-        <nav className="flex gap-4 text-sm text-muted">
-          <Link href="/" className="underline underline-offset-4">
-            홈으로
-          </Link>
-        </nav>
-      </header>
+    <Shell title="오답 기록" current="/mistakes/new">
+      <div className="px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pc:max-w-[640px] pc:px-0">
+        <section className="rule flex flex-col gap-3.5 pt-4 pb-5 pc:pt-0">
+          <DayPicker value={studyDay} today={today} onChange={(d) => pick(source, d)} />
 
-      <section className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface px-4 py-3">
-        <span className="text-sm text-muted">학습일</span>
-        <input
-          type="date"
-          value={studyDay}
-          onChange={(e) => e.target.value && pick(source, e.target.value)}
-          aria-label="학습일"
-          className="rounded-md border border-border bg-bg px-2 py-1 text-sm"
-        />
-        <button
-          type="button"
-          onClick={() => pick(source, today)}
-          className={`rounded-md px-2 py-1 text-xs ${
-            studyDay === today ? "bg-accent text-accent-fg" : "border border-border"
-          }`}
-        >
-          오늘
-        </button>
-        <button
-          type="button"
-          onClick={() => pick(source, addDays(today, -1))}
-          className={`rounded-md px-2 py-1 text-xs ${
-            studyDay === addDays(today, -1) ? "bg-accent text-accent-fg" : "border border-border"
-          }`}
-        >
-          어제
-        </button>
-      </section>
-
-      <div role="group" aria-label="출처" className="mt-4 flex gap-1.5">
-        {MISTAKE_SOURCES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={source === s}
-            onClick={() => pick(s, studyDay)}
-            className={`rounded-full px-4 py-2 text-sm ${
-              source === s ? "bg-fg text-bg" : "border border-border text-muted"
-            }`}
-          >
-            {MISTAKE_SOURCE_LABEL[s]}
-          </button>
-        ))}
-      </div>
-
-      {ranges && (
-        <section className="mt-4 rounded-xl border border-border bg-surface px-4 py-3">
-          <p className="text-sm text-muted">
-            푼 범위{" "}
-            <span className="text-xs">· 새 오답 없이 저장하면 범위만 저장된다 · 교재마다 하루 한 줄</span>
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            {rangeInput("from")}
-            <span className="text-muted">~</span>
-            {rangeInput("to")}
+          <div role="group" aria-label="출처" className="flex flex-wrap gap-2">
+            {MISTAKE_SOURCES.map((s) => (
+              <Chip key={s} on={source === s} onClick={() => pick(s, studyDay)}>
+                {MISTAKE_SOURCE_LABEL[s]}
+              </Chip>
+            ))}
           </div>
-          <p className="mt-2 text-xs text-muted">
-            {dayRanges.length > 0
-              ? `${dayLabel} 저장된 범위 · ${dayRanges
-                  .map(
-                    (r) =>
-                      `${MISTAKE_SOURCE_LABEL[r.source]} ${r.from_no}~${r.to_no}번 (${
-                        r.to_no - r.from_no + 1
-                      }문항)`,
-                  )
-                  .join(" · ")}`
-              : `${dayLabel} 저장된 범위가 없습니다`}
-          </p>
-          {rangeError && <p className="mt-1 text-sm text-danger">{rangeError}</p>}
-          {rangeNote && <p className="mt-1 text-xs text-muted">{rangeNote}</p>}
+
+          {ranges && (
+            <div>
+              <div className="flex items-center gap-2.5 text-[20px]">
+                <span className="mr-auto text-[16px]">푼 범위</span>
+                {rangeInput("from")}
+                ~
+                {rangeInput("to")}
+              </div>
+              <p className="note mt-2">
+                {dayRanges.length > 0
+                  ? `${dayLabel} 저장된 범위 · ${dayRanges
+                      .map(
+                        (r) =>
+                          `${MISTAKE_SOURCE_LABEL[r.source]} ${r.from_no}~${r.to_no}번 (${
+                            r.to_no - r.from_no + 1
+                          }문항)`,
+                      )
+                      .join(" · ")}`
+                  : `${dayLabel} 저장된 범위가 없습니다`}
+              </p>
+              <p className="note">새 오답 없이 저장하면 범위만 저장됩니다. 교재마다 하루 한 줄입니다.</p>
+              {rangeError && (
+                <p role="alert" className="appear mt-1 text-[14px] text-red-ink">
+                  {rangeError}
+                </p>
+              )}
+              {rangeNote && <p className="appear mt-1 text-[14px]">{rangeNote}</p>}
+            </div>
+          )}
         </section>
-      )}
 
-      <div className="mt-4 flex flex-col gap-4">
-        {field(0)}
+        <div className="flex flex-col gap-[18px] pt-5">
+          {field(0)}
 
-        <div role="group" aria-label="선택지" className="flex flex-col gap-1.5">
-          <span className="text-sm text-muted">
-            선택지 <span className="text-xs">· 한 줄에 하나 · 없으면 비워 둔다</span>
-          </span>
-          {choices.length > 0 && (
-            <ol className="flex flex-col gap-2">
-              {choices.map((row, i) => (
-                <li key={row.id} className="flex items-center gap-2">
-                  <span
-                    aria-hidden
-                    className="w-5 shrink-0 text-right text-sm text-muted tabular-nums"
-                  >
-                    {i + 1}
-                  </span>
+          <div role="group" aria-label="선택지" className="flex flex-col gap-2">
+            <span>
+              선택지 <span className="note">한 줄에 하나, 없으면 비워 둡니다</span>
+            </span>
+            {choices.length > 0 && (
+              <ol className="flex flex-col gap-2">
+                {choices.map((row, i) => (
+                  <li key={row.id} className="flex items-center gap-2.5">
+                    <span aria-hidden className="w-3.5 shrink-0 text-[20px] tabular-nums">
+                      {i + 1}
+                    </span>
+                    <input
+                      ref={(el) => {
+                        if (!el) {
+                          choiceInputs.current.delete(row.id);
+                          return;
+                        }
+                        choiceInputs.current.set(row.id, el);
+                        if (focusChoice.current === row.id) {
+                          focusChoice.current = null;
+                          el.focus();
+                        }
+                      }}
+                      aria-label={`선택지 ${i + 1}`}
+                      value={row.text}
+                      lang="ja"
+                      maxLength={MISTAKE_TEXT_MAX}
+                      enterKeyHint="next"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="input flex-1"
+                      onChange={(e) => {
+                        const text = e.target.value;
+                        setChoices((c) => c.map((r) => (r.id === row.id ? { ...r, text } : r)));
+                      }}
+                      onCompositionStart={() => {
+                        composing.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        composing.current = false;
+                      }}
+                      onKeyDown={(e) => onChoiceEnter(e, i)}
+                    />
+                    {/* Tab 으로 칸을 넘길 때 걸리지 않게 뺀다. 빈 줄은 저장되지 않으므로 지우지 않아도 된다. */}
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={`선택지 ${i + 1} 삭제`}
+                      onClick={() => removeChoice(row.id)}
+                      className="pill min-h-12 w-12 shrink-0 px-0"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+                        <path d="M2 2 14 14M14 2 2 14" stroke="currentColor" strokeWidth="3" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <button ref={addChoiceRef} type="button" onClick={addChoice} className="pill min-h-12 text-[14px]">
+              선택지 추가
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {field(1)}
+            {field(2)}
+          </div>
+          {field(3)}
+
+          <div>
+            <div className="flex min-h-11 items-center justify-between">
+              <span>
+                분류 <span className="note">하나를 고릅니다</span>
+              </span>
+              {/* 라디오는 한 번 고르면 스스로 풀 수 없다. 분류가 남으면 오답 없는 날 범위만 저장할 수 없다. */}
+              {category && (
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    setCategory("");
+                    focusCategory();
+                  }}
+                >
+                  분류 지우기
+                </button>
+              )}
+            </div>
+            <div role="radiogroup" aria-label="분류" className="mt-1.5">
+              {MISTAKE_CATEGORIES.map((c) => (
+                <label
+                  key={c.name}
+                  className="press rule grid min-h-[58px] grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 py-1.5"
+                >
                   <input
                     ref={(el) => {
-                      if (!el) {
-                        choiceInputs.current.delete(row.id);
-                        return;
-                      }
-                      choiceInputs.current.set(row.id, el);
-                      if (focusChoice.current === row.id) {
-                        focusChoice.current = null;
-                        el.focus();
-                      }
+                      categoryInputs.current[c.name] = el;
                     }}
-                    aria-label={`선택지 ${i + 1}`}
-                    value={row.text}
-                    lang="ja"
-                    maxLength={MISTAKE_TEXT_MAX}
-                    enterKeyHint="next"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-4 py-3 text-lg outline-none focus:border-accent"
-                    onChange={(e) => {
-                      const text = e.target.value;
-                      setChoices((c) => c.map((r) => (r.id === row.id ? { ...r, text } : r)));
+                    type="radio"
+                    name="category"
+                    value={c.name}
+                    checked={category === c.name}
+                    onChange={() => setCategory(c.name)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      void save();
                     }}
-                    onCompositionStart={() => {
-                      composing.current = true;
-                    }}
-                    onCompositionEnd={() => {
-                      composing.current = false;
-                    }}
-                    onKeyDown={(e) => onChoiceEnter(e, i)}
+                    className="size-5"
                   />
-                  {/* Tab 으로 칸을 넘길 때 걸리지 않게 뺀다. 빈 줄은 저장되지 않으므로 지우지 않아도 된다. */}
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={`선택지 ${i + 1} 삭제`}
-                    onClick={() => removeChoice(row.id)}
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border text-xl text-muted"
-                  >
-                    ×
-                  </button>
+                  <span>
+                    {c.name} <span className="note block">{c.when}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            {error && (
+              <p role="alert" className="appear mb-2 text-red-ink">
+                {error}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              className="pill pill-fill pill-lg w-full"
+            >
+              저장
+            </button>
+            <p role="status" className="mt-2 min-h-6">
+              {last && !error && (
+                <span key={last.id} className="appear">
+                  {`저장했습니다 · ${MISTAKE_SOURCE_LABEL[last.source]}${last.ref ? ` ${last.ref}` : ""} · ${last.category}`}
+                </span>
+              )}
+            </p>
+            <p>
+              <Key>
+                Enter 는 다음 칸으로 갑니다. 선택지의 빈 줄에서는 고른 답으로, 분류나 끝 번호에서는 저장하고 문항
+                번호로 갑니다.
+              </Key>
+            </p>
+          </div>
+        </div>
+
+        {saved.length > 0 && (
+          <section className="mt-8">
+            <h2 className="text-[20px]">방금 적은 오답 {saved.length}건</h2>
+            <ul>
+              {saved.map((m) => (
+                <li key={m.id} className="rule row-in py-3">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {MISTAKE_SOURCE_LABEL[m.source]} {m.ref}
+                    <Badge>{m.category}</Badge>
+                    <span className="note ml-auto tabular-nums">{m.study_day}</span>
+                  </p>
+                  <p className="mt-1 font-normal">
+                    {m.why ?? m.answer ?? (splitChoices(m.question).join(" / ") || m.chosen)}
+                  </p>
                 </li>
               ))}
-            </ol>
-          )}
-          <button
-            ref={addChoiceRef}
-            type="button"
-            onClick={addChoice}
-            className="mt-2.5 rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted"
-          >
-            + 선택지 추가
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          {field(1)}
-          {field(2)}
-        </div>
-        {field(3)}
-
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm text-muted">
-            분류 <span className="text-xs">· 7종 중 하나</span>
-          </span>
-          <select
-            ref={categoryRef}
-            value={category}
-            className="rounded-lg border border-border bg-surface px-3 py-3 text-base outline-none focus:border-accent"
-            onChange={(e) => setCategory(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              // 기본 동작을 막지 않고 한 박자 뒤에 저장한다. 목록을 연 채 Enter 로 고르는
-              // 브라우저에서는 이 Enter 가 선택 확정이기도 해서, 막으면 고른 값이 버려진다.
-              setTimeout(() => void save(), 0);
-            }}
-          >
-            <option value="">분류 선택</option>
-            {MISTAKE_CATEGORIES.map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name} — {c.when}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {/* 고르기 전에 읽을 수 있도록 항상 펼쳐 둔다. 모바일의 선택 목록은 긴 설명을 잘라낸다. */}
-        <dl className="flex flex-col gap-1 text-xs">
-          {MISTAKE_CATEGORIES.map((c) => (
-            <div key={c.name} className="flex gap-2">
-              <dt
-                className={`w-24 shrink-0 ${
-                  category === c.name ? "font-semibold text-fg" : "text-muted"
-                }`}
-              >
-                {c.name}
-              </dt>
-              <dd className={category === c.name ? "text-fg" : "text-muted"}>{c.when}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <p className="text-xs text-muted">
-          Enter = 다음 칸 · 선택지의 빈 줄에서 Enter = 고른 답으로 · 분류나 끝 번호에서 Enter =
-          저장하고 문항 번호로
-        </p>
-
-        {error && <p className="text-sm text-danger">{error}</p>}
-
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={saving}
-          className="rounded-xl bg-accent px-6 py-4 text-base font-semibold text-accent-fg disabled:opacity-50"
-        >
-          저장
-        </button>
-
-        <p role="status" className="min-h-5 text-sm text-accent">
-          {last && !error
-            ? `저장했습니다 · ${MISTAKE_SOURCE_LABEL[last.source]}${last.ref ? ` ${last.ref}` : ""} · ${last.category}`
-            : ""}
-        </p>
+            </ul>
+          </section>
+        )}
       </div>
-
-      {saved.length > 0 && (
-        <section className="mt-8">
-          <h2 className="text-sm text-muted">방금 적은 오답 {saved.length}건</h2>
-          <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
-            {saved.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5">
-                <span className="text-sm text-muted">
-                  {MISTAKE_SOURCE_LABEL[m.source]}
-                  {m.ref ? ` · ${m.ref}` : ""}
-                </span>
-                <span className="rounded bg-warn-bg px-1.5 py-0.5 text-xs text-warn">
-                  {m.category}
-                </span>
-                <span className="min-w-0 text-sm">
-                  {m.why ?? m.answer ?? (splitChoices(m.question).join(" / ") || m.chosen)}
-                </span>
-                <span className="ml-auto text-xs text-muted tabular-nums">{m.study_day}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </main>
+    </Shell>
   );
 }

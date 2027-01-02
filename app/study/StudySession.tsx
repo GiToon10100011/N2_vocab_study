@@ -10,7 +10,9 @@ import { OUTBOX_KEY, type UndoBuffer } from "@/lib/grade-outbox";
 import { createUndoBuffer, releaseUndoBuffer } from "@/lib/grade-client";
 import { RecoveryNotice } from "../RecoveryNotice";
 import { useGradeRecovery } from "../useGradeRecovery";
-import { CardFace, type SessionCard } from "./CardFace";
+import { Badge, Key, WordLine } from "../ui";
+import { useClosing } from "../useClosing";
+import { CardAnswer, CardStage, type SessionCard } from "./CardFace";
 import type { GradeInput, PromptType, QueueCard, QueueWord } from "@/lib/types";
 
 interface Handlers {
@@ -305,43 +307,74 @@ export function StudySession({
     );
   }
 
-  const total = queue.length;
-  const progress = Math.round(((index + 1) / total) * 100);
+  const open = revealed || card.kind === "learn";
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col px-5 py-6">
-      <header className="no-select">
-        <div className="flex items-baseline justify-between text-sm text-muted">
-          <span className="flex items-center gap-2">
-            <span>
-              {card.retry
-                ? "다시"
-                : card.kind === "learn"
-                  ? "새 단어"
-                  : (title ?? "복습")}
-            </span>
-            {practice && (
-              <span className="rounded bg-warn-bg px-1.5 py-0.5 text-xs text-warn">
-                연습 · 주기 영향 없음
-              </span>
+    <main className="study on-black">
+      <section className="study-stage">
+        <header className="no-select flex min-h-11 shrink-0 items-center gap-3">
+          <button type="button" onClick={() => void leave()} className="text-btn pc:text-[16px]">
+            나가기
+          </button>
+          <span className="flex min-w-0 flex-wrap gap-1.5">
+            {card.retry ? (
+              <Badge>다시</Badge>
+            ) : card.kind === "learn" ? (
+              <Badge>새 단어</Badge>
+            ) : (
+              title && <Badge>{title}</Badge>
             )}
-            {card.weak && <span className="text-warn">★</span>}
-            {/* 실전 테스트에서 틀린 뒤 아직 두 번 연속 맞히지 못했다. 카드면(CardFace)은 건드리지 않는다. */}
-            {card.caution && (
-              <span className="rounded bg-warn-bg px-1.5 py-0.5 text-xs text-warn">읽기 주의</span>
-            )}
+            {practice && <Badge>연습 · 주기 영향 없음</Badge>}
+            {card.weak && <Badge tone="red">취약</Badge>}
+            {/* 실전 테스트에서 틀린 뒤 아직 두 번 연속 맞히지 못했다. 카드의 두 칸(CardFace)은 건드리지 않는다. */}
+            {card.caution && <Badge tone="gold">읽기 주의</Badge>}
           </span>
-          <span className="tabular-nums">
-            {index + 1} / {total}
+          <span className="ml-auto text-[20px] whitespace-nowrap tabular-nums pc:text-[24px]">
+            {index + 1} / {queue.length}
           </span>
-        </div>
-        <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-border">
-          <div className="h-full bg-accent transition-all" style={{ width: `${progress}%` }} />
-        </div>
-      </header>
+        </header>
+        <CardStage card={card} revealed={revealed} />
+      </section>
 
-      <section className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-        <CardFace card={card} revealed={revealed} />
+      <section className={`study-answer ${open ? "on-white" : ""}`}>
+        <div className="flex flex-1 flex-col pc:justify-center">
+          <CardAnswer card={card} revealed={revealed} />
+        </div>
+
+        <footer className="no-select flex flex-col gap-2.5">
+          {card.kind === "learn" ? (
+            <button type="button" onClick={onLearnNext} className="pill pill-fill pill-lg">
+              다음 <Key>Space</Key>
+            </button>
+          ) : !revealed ? (
+            <button type="button" onClick={() => setRevealed(true)} className="pill pill-lg">
+              정답 보기 <Key>Space</Key>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button" onClick={() => onGrade(true)} className="pill pill-fill pill-lg">
+                알았음 <Key>1</Key>
+              </button>
+              <button type="button" onClick={() => onGrade(false)} className="pill pill-lg">
+                몰랐음 <Key>2</Key>
+              </button>
+            </div>
+          )}
+
+          <div className="study-tools flex justify-between">
+            <button type="button" onClick={onUndo} disabled={!canUndo} className="text-btn pc:text-[16px]">
+              되돌리기 <Key>U, Backspace</Key>
+            </button>
+            <button type="button" onClick={() => setEditing(true)} className="text-btn pc:text-[16px]">
+              수정 <Key>E</Key>
+            </button>
+            {!practice && (
+              <button type="button" onClick={() => void onSuspend()} className="text-btn pc:text-[16px]">
+                보류 <Key>S</Key>
+              </button>
+            )}
+          </div>
+        </footer>
       </section>
 
       {editing && (
@@ -365,65 +398,9 @@ export function StudySession({
                   : c,
               ),
             );
-            setEditing(false);
           }}
         />
       )}
-
-      <footer className="no-select pb-[env(safe-area-inset-bottom)]">
-        {card.kind === "learn" ? (
-          <button
-            onClick={onLearnNext}
-            className="w-full rounded-xl bg-accent px-6 py-5 text-lg font-semibold text-accent-fg"
-          >
-            다음 <span className="text-sm font-normal opacity-90">(Space)</span>
-          </button>
-        ) : !revealed ? (
-          <button
-            onClick={() => setRevealed(true)}
-            className="w-full rounded-xl bg-accent px-6 py-5 text-lg font-semibold text-accent-fg"
-          >
-            정답 보기 <span className="text-sm font-normal opacity-90">(Space)</span>
-          </button>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={() => onGrade(true)}
-              className="rounded-xl bg-accent px-4 py-5 text-lg font-semibold text-accent-fg"
-            >
-              알았음 <span className="text-sm font-normal opacity-90">(1)</span>
-            </button>
-            <button
-              onClick={() => onGrade(false)}
-              className="rounded-xl border border-border bg-surface px-4 py-5 text-lg font-semibold"
-            >
-              몰랐음 <span className="text-sm font-normal text-muted">(2)</span>
-            </button>
-          </div>
-        )}
-
-        <div className="mt-4 flex items-center justify-between text-xs text-muted">
-          <button
-            onClick={() => void leave()}
-            className="underline underline-offset-4"
-          >
-            나가기
-          </button>
-          <span className="flex gap-4">
-            <button onClick={onUndo} disabled={!canUndo} className="underline underline-offset-4 disabled:opacity-30">
-              되돌리기 (U · Backspace)
-            </button>
-            <button onClick={() => setEditing(true)} className="underline underline-offset-4">
-              수정 (E)
-            </button>
-            {!practice && (
-              <button onClick={() => void onSuspend()} className="underline underline-offset-4">
-                보류 (S)
-              </button>
-            )}
-          </span>
-        </div>
-      </footer>
     </main>
   );
 }
@@ -443,6 +420,7 @@ function EditOverlay({
   const [meaning, setMeaning] = useState(card.word.meaning_ko);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { closing, close } = useClosing(onClose);
 
   const readingKana = normalizeReading(reading) || surface.trim();
 
@@ -461,60 +439,69 @@ function EditOverlay({
     });
     setBusy(false);
     if (res.ok) {
-      onSaved({
-        id: res.word.id,
-        surface: res.word.surface,
-        reading: res.word.reading,
-        meaning_ko: res.word.meaning_ko,
-      });
+      const { id, surface, reading, meaning_ko } = res.word;
+      onSaved({ id, surface, reading, meaning_ko });
+      close();
     } else {
       setErr(res.reason === "duplicate" ? "같은 표기·읽기의 단어가 이미 있습니다." : "저장 실패");
     }
   }
 
   return (
-    <div className="fixed inset-0 z-10 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-5">
-        <h2 className="text-sm font-semibold">이 단어 수정</h2>
-        <div className="mt-4 flex flex-col gap-3">
-          <input
-            autoFocus
-            value={surface}
-            onChange={(e) => setSurface(e.target.value)}
-            lang="ja"
-            className="rounded-lg border border-border bg-bg px-3 py-2.5 text-xl"
-          />
-          <input
-            value={reading}
-            onChange={(e) => setReading(e.target.value)}
-            onBlur={() => setReading(readingKana)}
-            lang="ja"
-            autoCapitalize="none"
-            spellCheck={false}
-            className="rounded-lg border border-border bg-bg px-3 py-2.5 text-xl"
-          />
-          <input
-            value={meaning}
-            onChange={(e) => setMeaning(e.target.value)}
-            lang="ko"
-            className="rounded-lg border border-border bg-bg px-3 py-2.5"
-          />
+    <div className="dialog-back" data-closing={closing || undefined}>
+      <div role="dialog" aria-labelledby="study-edit-title" className="dialog on-black">
+        <h2 id="study-edit-title" className="text-[24px] leading-tight">
+          이 단어 수정
+        </h2>
+        <div className="mt-4 flex flex-col gap-3.5">
+          <label className="flex flex-col gap-2">
+            표기
+            <input
+              autoFocus
+              value={surface}
+              onChange={(e) => setSurface(e.target.value)}
+              lang="ja"
+              className="input"
+            />
+          </label>
+          <label className="flex flex-col gap-2">
+            읽기
+            <input
+              value={reading}
+              onChange={(e) => setReading(e.target.value)}
+              onBlur={() => setReading(readingKana)}
+              lang="ja"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="input"
+            />
+          </label>
+          <label className="flex flex-col gap-2">
+            뜻
+            <input
+              value={meaning}
+              onChange={(e) => setMeaning(e.target.value)}
+              lang="ko"
+              className="input"
+            />
+          </label>
         </div>
         {readingKana !== reading && reading.trim() && (
-          <p className="mt-2 text-sm">
+          <p className="note mt-2">
             → <b lang="ja">{readingKana}</b>
           </p>
         )}
-        {err && <p className="mt-2 text-sm text-danger">{err}</p>}
-        <div className="mt-4 flex gap-3">
+        {err && <p role="alert" className="appear mt-2 text-[14px] text-red-ink">{err}</p>}
+        <div className="mt-5 flex gap-2">
           <button
+            type="button"
             onClick={() => void save()}
             disabled={busy}
-            className="flex-1 rounded-lg bg-accent px-4 py-3 font-semibold text-accent-fg disabled:opacity-50"
+            className="pill pill-fill flex-1"
           >
             저장
           </button>
-          <button onClick={onClose} className="rounded-lg border border-border px-5 py-3">
+          <button type="button" onClick={close} className="pill">
             취소
           </button>
         </div>
@@ -538,55 +525,41 @@ function Done({
 }) {
   const rate = answered > 0 ? Math.round((correct / answered) * 100) : null;
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col px-6 py-12">
-      <section className="rounded-2xl border border-border bg-surface px-6 py-12 text-center">
-        <p className="text-2xl font-semibold">{practice ? "연습 완료" : "오늘의 학습 완료"}</p>
-        {practice && (
-          <p className="mt-1 text-xs text-muted">
-            복습 주기는 그대로입니다. 틀린 단어는 오답노트에 기록됐습니다.
-          </p>
-        )}
-        <p className="mt-4 text-5xl font-semibold tabular-nums">
+    <main className="split">
+      <section className="on-black flex flex-col px-5 pt-16 pb-8 pc:justify-center pc:p-12">
+        <p className="rise text-[24px] leading-tight">{practice ? "연습 완료" : "오늘의 학습 완료"}</p>
+        <p className="display rise rise-lead mt-4 tabular-nums">
           {correct} / {answered}
         </p>
-        {rate !== null && <p className="mt-2 text-sm text-muted">정답률 {rate}%</p>}
+        {rate !== null && <p className="rise rise-2 mt-4 text-[20px]">정답률 {rate}%</p>}
+        {practice && (
+          <p className="note mt-4">복습 주기는 그대로입니다. 틀린 단어는 오답노트에 기록됐습니다.</p>
+        )}
       </section>
 
-      {missed.length > 0 && (
-        <section className="mt-8">
-          <h2 className="text-sm text-muted">몰랐던 단어 {missed.length}개</h2>
-          <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
-            {missed.map((w) => (
-              <li key={w.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3">
-                <span className="jp-md" lang="ja">
-                  {w.surface}
-                </span>
-                <span className="text-base text-muted" lang="ja">
-                  {w.reading}
-                </span>
-                <span className="text-base">{w.meaning_ko}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <div className="mt-10 flex gap-3">
-        {practice && (
-          <button
-            onClick={onAgain}
-            className="flex-1 rounded-xl border border-border bg-surface px-6 py-4 text-base font-semibold"
-          >
-            다시 (순서 섞기)
-          </button>
+      <section className="px-5 pt-6 pb-[calc(24px+env(safe-area-inset-bottom))] pc:px-10 pc:py-8">
+        {missed.length > 0 && (
+          <>
+            <h2 className="mb-1 text-[20px]">몰랐던 단어 {missed.length}개</h2>
+            <ul className="rise-list">
+              {missed.map((w) => (
+                <WordLine key={w.id} surface={w.surface} reading={w.reading} meaning={w.meaning_ko} />
+              ))}
+            </ul>
+          </>
         )}
-        <Link
-          href="/"
-          className="flex-1 rounded-xl bg-accent px-6 py-4 text-center text-base font-semibold text-accent-fg"
-        >
-          홈으로
-        </Link>
-      </div>
+
+        <div className="mt-auto flex flex-wrap gap-2.5 pt-8">
+          {practice && (
+            <button type="button" onClick={onAgain} className="pill pill-lg flex-1">
+              다시 (순서 섞기)
+            </button>
+          )}
+          <Link href="/" className="pill pill-fill pill-lg flex-1">
+            홈으로
+          </Link>
+        </div>
+      </section>
     </main>
   );
 }

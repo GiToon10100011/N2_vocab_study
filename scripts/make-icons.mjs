@@ -6,8 +6,8 @@
 import { deflateSync } from "node:zlib";
 import { writeFileSync, mkdirSync } from "node:fs";
 
-const BG = [0x21, 0x5c, 0x40]; // 진한 녹색
-const FG = [0xf4, 0xf7, 0xf2]; // 밝은 회백색
+const BG = [0x00, 0x00, 0x00]; // 검정
+const FG = [0xff, 0xff, 0xff]; // 흰색
 
 /* ---------------- SDF 도형 ---------------- */
 

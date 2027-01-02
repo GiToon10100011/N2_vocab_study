@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { WordEditDialog } from "../WordEditDialog";
-import { deleteWordAction, searchWordsAction } from "@/lib/actions/words";
+import { Badge, Chip, Shell, shortDay } from "../ui";
+import { searchWordsAction } from "@/lib/actions/words";
 import { isWeak, stageLabel } from "@/lib/srs";
 import type { StudyDayGroup, Word } from "@/lib/types";
 import type { WordFlag, WordStatus } from "@/lib/queries";
 
 const STATUS: { key: WordStatus; label: string }[] = [
-  { key: "all", label: "전체" },
   { key: "new", label: "신규" },
   { key: "learning", label: "학습중" },
   { key: "review", label: "복습중" },
@@ -17,7 +17,6 @@ const STATUS: { key: WordStatus; label: string }[] = [
 ];
 
 const FLAGS: { key: WordFlag; label: string }[] = [
-  { key: "all", label: "전체" },
   { key: "wrong", label: "오답노트" },
   { key: "weak", label: "취약" },
   { key: "suspended", label: "보류함" },
@@ -76,166 +75,153 @@ export function WordList({
     flag === "wrong" ? "/study?filter=wrong" : flag === "weak" ? "/study?filter=weak" : null;
 
   return (
-    <main className="mx-auto max-w-3xl px-5 py-8">
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold">
-          단어 목록 <span className="text-sm font-normal text-muted tabular-nums">{total}개</span>
-        </h1>
-        <nav className="flex gap-4 text-sm text-muted">
-          <Link href="/add" className="underline underline-offset-4">
-            + 추가
-          </Link>
-          <Link href="/" className="underline underline-offset-4">
-            홈으로
-          </Link>
-        </nav>
-      </header>
+    <Shell
+      title={<>단어 <span className="tabular-nums pc:block">{total.toLocaleString("ko-KR")}개</span></>}
+      current="/words"
+      links={[
+        { href: "/add", label: "추가" },
+        { href: "/", label: "홈으로" },
+      ]}
+    >
+      <div className="flex flex-col gap-2.5 px-5 pt-4 pc:px-0 pc:pt-0">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="단어 검색"
+          placeholder="한자, 읽기, 뜻으로 검색"
+          className="input text-[16px]"
+        />
 
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="한자 · 읽기 · 뜻 아무거나 검색"
-        className="mt-5 w-full rounded-lg border border-border bg-surface px-4 py-3 outline-none focus:border-accent"
-      />
+        <div className="flex flex-wrap gap-x-6 gap-y-2.5">
+          <div className="flex flex-wrap gap-2">
+            {/* 거르기를 모두 푼다. 검색어는 그대로 둔다. */}
+            <Chip
+              on={flag === "all" && status === "all" && day === ""}
+              onClick={() => {
+                setFlag("all");
+                setStatus("all");
+                setDay("");
+              }}
+            >
+              전체
+            </Chip>
+            {FLAGS.map((f) => (
+              <Chip key={f.key} on={flag === f.key} onClick={() => setFlag(flag === f.key ? "all" : f.key)}>
+                {f.label}
+              </Chip>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {STATUS.map((s) => (
+              <Chip
+                key={s.key}
+                on={status === s.key}
+                onClick={() => setStatus(status === s.key ? "all" : s.key)}
+              >
+                {s.label}
+              </Chip>
+            ))}
+          </div>
+          <select
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+            aria-label="학습일로 거르기"
+            className="input select h-11 w-auto pl-4 text-[16px]"
+          >
+            <option value="">모든 학습일</option>
+            {[...days].reverse().map((d) => (
+              <option key={d.study_day} value={d.study_day}>
+                {d.dayIndex}일차 ({d.study_day})
+              </option>
+            ))}
+          </select>
+        </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {FLAGS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFlag(f.key)}
-            className={`rounded-full px-3 py-1 text-xs ${
-              flag === f.key ? "bg-accent text-accent-fg" : "border border-border text-muted"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-        <span className="mx-1 w-px bg-border" />
-        {STATUS.map((s) => (
-          <button
-            key={s.key}
-            onClick={() => setStatus(s.key)}
-            className={`rounded-full px-3 py-1 text-xs ${
-              status === s.key ? "bg-fg text-bg" : "border border-border text-muted"
-            }`}
-          >
-            {s.label}
-          </button>
-        ))}
-        <select
-          value={day}
-          onChange={(e) => setDay(e.target.value)}
-          aria-label="학습일로 거르기"
-          className="rounded-full border border-border bg-surface px-2 py-1 text-xs text-muted"
-        >
-          <option value="">모든 학습일</option>
-          {[...days].reverse().map((d) => (
-            <option key={d.study_day} value={d.study_day}>
-              {d.dayIndex}일차 ({d.study_day})
-            </option>
-          ))}
-        </select>
+        {quizHref && total > 0 && (
+          <div>
+            <Link href={quizHref} className="pill pill-fill w-full pc:w-auto">
+              이 {total}개로 연습 퀴즈
+            </Link>
+            <p className="note mt-1.5">복습 주기에는 영향이 없습니다.</p>
+          </div>
+        )}
       </div>
 
-      {quizHref && total > 0 && (
-        <Link
-          href={quizHref}
-          className="mt-4 block rounded-xl bg-accent px-5 py-3.5 text-center text-sm font-semibold text-accent-fg"
-        >
-          이 {total}개로 연습 퀴즈 · 복습 주기에는 영향 없음
-        </Link>
-      )}
-
-      <ul className="mt-5 divide-y divide-border rounded-xl border border-border bg-surface">
+      <div className="px-5 pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] pc:px-0">
+        <div aria-hidden className="word-row word-head rule note pb-2">
+          <span>표기</span>
+          <span>읽기</span>
+          <span>뜻</span>
+          <span>틀림</span>
+          <span>상태</span>
+          <span />
+          <span>다음 복습</span>
+        </div>
         {rows.length === 0 && (
-          <li className="px-4 py-10 text-center text-sm text-muted">
-            {pending ? "불러오는 중…" : "해당하는 단어가 없습니다."}
-          </li>
+          <p className="py-10 font-normal">{pending ? "불러오는 중…" : "해당하는 단어가 없습니다."}</p>
         )}
-        {rows.map((w) => (
-          <WordRow
-            key={w.id}
-            word={w}
-            onEdit={() => setEditing(w)}
-            onDeleted={() => removeLocally(w.id)}
-          />
-        ))}
-      </ul>
+        <ul>
+          {rows.map((w) => (
+            <WordRow key={w.id} word={w} onEdit={() => setEditing(w)} />
+          ))}
+        </ul>
+      </div>
 
       {editing && (
         <WordEditDialog
+          key={editing.id}
           word={editing}
           onClose={() => setEditing(null)}
-          onSaved={(next) => {
-            setRows((r) => r.map((x) => (x.id === next.id ? next : x)));
-            setEditing(null);
-          }}
-          onDeleted={(w) => {
-            removeLocally(w.id);
-            setEditing(null);
-          }}
+          onSaved={(next) => setRows((r) => r.map((x) => (x.id === next.id ? next : x)))}
+          onDeleted={(w) => removeLocally(w.id)}
         />
       )}
-    </main>
+    </Shell>
   );
 }
 
-export function WordRow({
-  word: w,
-  onEdit,
-  onDeleted,
-}: {
-  word: Word;
-  onEdit: () => void;
-  onDeleted: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const kanaOnly = w.surface === w.reading;
-  const total = w.correct_count + w.wrong_count;
-
-  async function remove() {
-    if (busy) return;
-    if (!confirm(`"${w.surface}" 를 삭제할까요? 복습 기록도 함께 사라집니다.`)) return;
-    setBusy(true);
-    await deleteWordAction(w.id);
-    setBusy(false);
-    onDeleted();
-  }
+/** 줄 전체가 수정 창을 여는 버튼이다. 삭제는 그 창에만 있다 — 훑다가 잘못 누르지 않게. */
+export function WordRow({ word: w, onEdit }: { word: Word; onEdit: () => void }) {
+  const answered = w.correct_count + w.wrong_count;
 
   return (
-    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3">
-      <button onClick={onEdit} className="text-left text-xl" lang="ja">
-        {w.surface}
-      </button>
-      {!kanaOnly && (
-        <span className="text-sm text-muted" lang="ja">
-          {w.reading}
+    <li className="rule">
+      <button type="button" onClick={onEdit} className="press word-row">
+        <span className="word" lang="ja">
+          {w.surface}
         </span>
-      )}
-      <span className="text-sm">{w.meaning_ko}</span>
-
-      <span className="ml-auto flex items-center gap-2 text-xs text-muted tabular-nums">
-        {isWeak(w) && <span className="rounded bg-warn-bg px-1.5 py-0.5 text-warn">취약</span>}
-        {w.suspended && <span className="rounded border border-border px-1.5 py-0.5">보류</span>}
-        {w.wrong_count > 0 && (
-          <span className="text-danger">
-            ✕{w.wrong_count}
-            {total > 0 && ` (${Math.round((w.correct_count / total) * 100)}%)`}
+        {w.surface !== w.reading && (
+          <span className="reading" lang="ja">
+            {w.reading}
           </span>
         )}
-        <span>{stageLabel(w.stage)}</span>
-        <span>{w.next_review}</span>
-        <button onClick={onEdit} className="underline underline-offset-4">
+        <span className="meaning">{w.meaning_ko}</span>
+        <span className="badges">
+          {isWeak(w) && <Badge tone="red">취약</Badge>}
+          {w.suspended && <Badge>보류</Badge>}
+        </span>
+        <span className="meta tabular-nums">
+          {w.wrong_count > 0 && (
+            <span className="[grid-area:wrong]">
+              <span className="font-extrabold text-red-ink">
+                <span className="wrong-label">틀림 </span>
+                {w.wrong_count}
+              </span>
+              {answered > 0 && (
+                <span className="font-normal"> ({Math.round((w.correct_count / answered) * 100)}%)</span>
+              )}
+            </span>
+          )}
+          <span className="[grid-area:stage]">{stageLabel(w.stage)}</span>
+          <span className="[grid-area:next]">
+            <span className="sr-only">다음 복습 </span>
+            {shortDay(w.next_review)}
+          </span>
+        </span>
+        <span aria-hidden className="edit">
           수정
-        </button>
-        <button
-          onClick={() => void remove()}
-          disabled={busy}
-          className="text-danger underline underline-offset-4 disabled:opacity-40"
-        >
-          삭제
-        </button>
-      </span>
+        </span>
+      </button>
     </li>
   );
 }
